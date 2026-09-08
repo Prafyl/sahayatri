@@ -1,0 +1,11 @@
+node_modules/
+package-lock.json
+package.json
+*.pdf
+qa*/
+unpacked/
+.DS_Store
+Thumbs.db
+
+# Separate project, contains attributed third-party quotes. Not for a public repo.
+HAJUR_AAMA_pitch.pptx
