@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172821"><title>Ghumti — Nepal Road Simulator</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#9daeb0;color:#f2f0e5;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%;outline:none}canvas:focus-visible{outline:1px solid #dedabe;outline-offset:-5px}header,footer{position:fixed;left:32px;right:32px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}header{top:26px}footer{bottom:25px}.brand{font:26px Georgia,serif;letter-spacing:.19em;text-shadow:0 2px 20px #0009}.brand small{display:block;margin-top:8px;font:9px system-ui;letter-spacing:.18em;text-transform:uppercase}.controls{display:flex;gap:3px;padding:4px;background:#14241fd6;border:1px solid #e6e6d326;pointer-events:auto;border-radius:4px}button{border:0;color:#e1e5da;background:transparent;padding:9px 13px;font:11px system-ui;cursor:pointer;border-radius:2px}button[aria-pressed="true"]{background:#dadcc9;color:#1f3028}button:hover{background:#6f847255}button:focus-visible{outline:2px solid #f2e4aa}.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#0d201d66,transparent 20%,transparent 80%,#0d201d66)}#readout{font:12px system-ui;display:flex;align-items:baseline;gap:8px}#speed{font:32px Georgia,serif}.caption{font-size:9px;letter-spacing:.12em;color:#e2e5d6}.timeline{position:fixed;bottom:0;left:0;right:0;height:2px;background:#1d352b44}#progress{height:100%;background:#d5d9b5;width:0}.hint{font-size:10px;color:#e0e4d9;text-shadow:0 1px 8px #000}#pause{pointer-events:auto;background:#152a22b8;border:1px solid #d6e0cf33} @media(max-width:650px){header,footer{left:18px;right:18px}.brand{font-size:21px}.brand small{font-size:7px;letter-spacing:.08em}.controls button{padding:9px 8px;font-size:10px}.hint{display:none}.caption{font-size:8px}}
+</style></head><body><canvas id="c"></canvas><div class="shade"></div>
+<header><div class="brand">GHUMTI <small>Nepal · monsoon road simulator</small></div><nav class="controls" aria-label="Camera view"><button data-view="follow" aria-pressed="true">Follow</button><button data-view="road" aria-pressed="false">Road</button><button data-view="valley" aria-pressed="false">Valley</button></nav></header>
+<footer><div id="readout"><span id="speed">0</span><span class="caption">KM/H · SIMULATED ROUTE</span></div><span class="hint">Drag to look · Scroll to zoom · Space to pause</span><button id="pause">Pause</button></footer><div class="timeline"><div id="progress"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>(function(){
+  "use strict";
+  var REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var TAU = Math.PI*2;
+
+  var COL = {
+    ground:0x0B0B0C, rockLow:0x24462D, rockMid:0x456341, rockHi:0x6C7962,
+    scree:0x5C554A, terrace:0x3E4139, snow:0xD4C3A3, water:0x1B2430,
+    road:0x090F12, kerb:0x303A3C, rail:0x6E6659,
+    sand:0xD4C3A3, cream:0xE2DCD0, hot:0xC4735A, safe:0x8A9A7B, dim:0x7C7468
+  };
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xA9BABD);
+  scene.fog = new THREE.Fog(0xA9BABD, 260, 1650);
+
+  var camera = new THREE.PerspectiveCamera(50, 1, 0.5, 4200);
+  var renderer = new THREE.WebGLRenderer({canvas:document.getElementById("c"), antialias:true, powerPreference:"default", alpha:false, stencil:false});
+  var renderScale=1.25;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.needsUpdate=true;
+
+  // ============================================================ noise
+  function hash(x,y){ var n=Math.sin(x*127.1+y*311.7)*43758.5453123; return n-Math.floor(n); }
+  function sm(t){ return t*t*(3-2*t); }
+  function vnoise(x,y){
+    var ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy;
+    var a=hash(ix,iy), b=hash(ix+1,iy), c=hash(ix,iy+1), d=hash(ix+1,iy+1);
+    var ux=sm(fx), uy=sm(fy);
+    return a*(1-ux)*(1-uy)+b*ux*(1-uy)+c*(1-ux)*uy+d*ux*uy;
+  }
+  function ridged(x,y,oct){
+    var v=0,amp=1,f=1,norm=0;
+    for(var i=0;i<(oct||5);i++){
+      var n=1-Math.abs(vnoise(x*f,y*f)*2-1);
+      v+=n*n*amp; norm+=amp; amp*=0.5; f*=2.07;
+    }
+    return v/norm;
+  }
+  function fbm(x,y){
+    var v=0,amp=1,f=1,norm=0;
+    for(var i=0;i<4;i++){ v+=vnoise(x*f,y*f)*amp; norm+=amp; amp*=0.5; f*=2.1; }
+    return v/norm;
+  }
+
+  // ============================================================ the valley
+  // A river runs the floor of a meandering gorge. The carriageway is benched into the
+  // outer wall well above the water, and hairpins inward wherever a side gully cuts in.
+  // That is how the Prithvi Highway actually behaves along the Trishuli.
+  var R0 = 470;                                  // mean valley radius
+  function valleyR(a){                           // meander of the gorge in plan
+    return R0 + Math.sin(a*3+0.7)*54 + Math.sin(a*5-1.3)*26 + Math.sin(a*8+2.1)*12;
+  }
+  function riverY(a){                            // water surface, a long descending grade
+    return 26 + Math.sin(a*2+0.4)*13 + Math.sin(a*4+1.9)*5;
+  }
+  var BENCH = 100;                               // carriageway height above the water
+
+  // side gullies: each one drags the road inward and back, producing a hairpin pair
+  var GULLIES = [0.42, 1.16, 1.83, 2.55, 3.34, 4.02, 4.71, 5.48];
+  function gully(a){
+    var s=0;
+    for(var i=0;i<GULLIES.length;i++){
+      var d=a-GULLIES[i];
+      while(d> Math.PI) d-=TAU;
+      while(d<-Math.PI) d+=TAU;
+      s += Math.exp(-(d*d)/(2*0.075*0.075));
+    }
+    return s;
+  }
+  // Gorge wall profile: steep and tall, so leaving the edge is a fall and not a stumble.
+  function wallH(ad){ return Math.pow(Math.min(ad,600)/600, 0.85) * 460; }
+  function notchAt(a){ return gully(a)*58; }
+
+  // The carriageway holds a contour instead of being cut into a trench: its lateral offset
+  // is whatever distance puts the natural hillside at bench height. Where a side gully
+  // lowers the ground, that contour swings out into the notch and back. That is the hairpin.
+  function roadOffset(a){ return 600 * Math.pow((BENCH + notchAt(a)) / 460, 1/0.85); }
+  function roadRadius(a){ return valleyR(a) + roadOffset(a); }
+
+  var N = 2000;
+  var sp=[], stan=[], sside=[], sang=[];
+  var i,j,k,t,a;
+  for(i=0;i<N;i++){
+    a = i/N*TAU;
+    var rr = roadRadius(a);
+    sang.push(a);
+    sp.push(new THREE.Vector3(Math.cos(a)*rr, riverY(a)+BENCH, Math.sin(a)*rr));
+  }
+  for(i=0;i<N;i++){
+    var p0=sp[(i-1+N)%N], p1=sp[(i+1)%N];
+    stan.push(new THREE.Vector3(p1.x-p0.x,0,p1.z-p0.z).normalize());
+  }
+  var UP=new THREE.Vector3(0,1,0);
+  for(i=0;i<N;i++) sside.push(new THREE.Vector3().crossVectors(stan[i],UP).normalize());
+
+  // curvature and the resulting lateral load
+  var curv=new Float32Array(N);
+  for(i=0;i<N;i++){
+    var A=sp[(i-7+N)%N], B=sp[i], Cc=sp[(i+7)%N];
+    var ab=A.distanceTo(B), bc=B.distanceTo(Cc), ca=Cc.distanceTo(A);
+    var area=Math.abs((B.x-A.x)*(Cc.z-A.z)-(Cc.x-A.x)*(B.z-A.z))*0.5;
+    curv[i]=(ab*bc*ca)>1e-6 ? (4*area)/(ab*bc*ca) : 0;
+  }
+  var cs=new Float32Array(N);
+  for(i=0;i<N;i++){ var s2=0; for(k=-9;k<=9;k++) s2+=curv[(i+k+N)%N]; cs[i]=s2/19; }
+
+  // A driver picks corner speed from grip and comfort, near 0.55 g, not from the 0.40 g
+  // at which a high-CG bus rolls. That gap is the product, so it is modelled explicitly.
+  var GRIP=0.24, V_MAX=11.1;
+  var spd=new Float32Array(N);
+  for(i=0;i<N;i++){
+    var r = cs[i]>1e-5 ? 1/cs[i] : 4000;
+    spd[i]=Math.min(V_MAX, Math.sqrt(GRIP*9.81*Math.max(r,14)));
+  }
+  for(var pass=0; pass<90; pass++){
+    var prev=Float32Array.from(spd);
+    for(i=0;i<N;i++) spd[i]=prev[(i-1+N)%N]*0.26+prev[i]*0.48+prev[(i+1)%N]*0.26;
+  }
+  var latg=new Float32Array(N), along=new Float32Array(N);
+  for(i=0;i<N;i++) latg[i]=(spd[i]*spd[i]*cs[i])/9.81;
+  for(i=0;i<N;i++){
+    var ds = sp[i].distanceTo(sp[(i+1)%N]);
+    along[i] = ((spd[(i+1)%N]-spd[i]) * spd[i] / Math.max(ds,0.01)) / 9.81;
+  }
+
+  function gColor(g,out){
+    out = out || new THREE.Color();
+    if(g<0.22) out.setHex(COL.safe).lerp(new THREE.Color(COL.sand), g/0.22);
+    else out.setHex(COL.sand).lerp(new THREE.Color(COL.hot), THREE.MathUtils.clamp((g-0.22)/0.24,0,1));
+    return out;
+  }
+
+  // ============================================================ terrain
+  var EXT=2600, SEG=400, HALF=EXT/2;
+  var tgeo=new THREE.PlaneBufferGeometry(EXT,EXT,SEG,SEG);
+  tgeo.rotateX(-Math.PI/2);
+  var pos=tgeo.attributes.position;
+  var tcol=new Float32Array(pos.count*3);
+  var cLow=new THREE.Color(COL.rockLow), cMid=new THREE.Color(COL.rockMid),
+      cHi=new THREE.Color(COL.rockHi), cSnow=new THREE.Color(COL.snow),
+      cTer=new THREE.Color(COL.terrace), cScree=new THREE.Color(COL.scree), tc=new THREE.Color();
+
+  function terrainAt(x,z){
+    var ang=Math.atan2(z,x); if(ang<0) ang+=TAU;
+    var rad=Math.sqrt(x*x+z*z);
+    var vr=valleyR(ang), wy=riverY(ang);
+    var d=rad-vr;                                  // signed: outward positive
+    var ad=Math.abs(d);
+
+    // gorge walls, tall enough that the carriageway rides far above the water
+    var wall = wallH(ad);
+    // side gullies are real notches in the hillside; the hairpins wrap around their heads
+    wall -= notchAt(ang) * THREE.MathUtils.smoothstep(ad,14,86) * (1-THREE.MathUtils.smoothstep(ad,430,620));
+    var h = wy + wall;
+
+    // fractured rock, stronger with altitude
+    h += (ridged(x*0.0031+13, z*0.0031+7)-0.42) * (26 + wall*0.5);
+    h += (fbm(x*0.017, z*0.017)-0.5) * 7;
+
+    // terraced fields: quantised steps on the gentler mid-slopes of the outer wall
+    var terr = 0;
+    if(d>0 && ad>250 && ad<520){
+      var band=(1-Math.abs((ad-385)/135));
+      terr=THREE.MathUtils.clamp(band,0,1)*THREE.MathUtils.clamp(1-(h-wy)/480,0,1);
+      if(terr>0.12){
+        var step=6.2;
+        var q=Math.round(h/step)*step;
+        h=THREE.MathUtils.lerp(h,q,terr*0.92);
+      }
+    }
+    return {h:h, ad:ad, d:d, ang:ang, terr:terr, wall:wall, wy:wy};
+  }
+
+  // Measure against actual road segments, including the inward swing of hairpins.
+  function roadDist(x,z){
+    var ang=Math.atan2(z,x);if(ang<0)ang+=TAU;
+    var radial=Math.sqrt(x*x+z*z)-roadRadius(ang);
+    if(Math.abs(radial)>115)return {dr:radial,ang:ang,roadY:riverY(ang)+BENCH};
+    var center=Math.floor(ang/TAU*N),best=Infinity,signed=radial,roadY=riverY(ang)+BENCH;
+    for(var candidate=center-48;candidate<=center+48;candidate+=2){
+      var from=(candidate+N)%N,to=(from+2)%N,A=sp[from],B=sp[to];
+      var dx=B.x-A.x,dz=B.z-A.z;
+      var fraction=THREE.MathUtils.clamp(((x-A.x)*dx+(z-A.z)*dz)/(dx*dx+dz*dz),0,1);
+      var ox=x-A.x-dx*fraction,oz=z-A.z-dz*fraction,distance=ox*ox+oz*oz;
+      if(distance<best){best=distance;signed=Math.sqrt(distance)*(ox*sside[from].x+oz*sside[from].z>0?-1:1);roadY=A.y+(B.y-A.y)*fraction;}
+    }
+    return {dr:signed,ang:ang,roadY:roadY};
+  }
+
+  for(i=0;i<pos.count;i++){
+    var x=pos.getX(i), z=pos.getZ(i);
+    var T=terrainAt(x,z);
+    var h=T.h;
+
+    var rd=roadDist(x,z);
+    var adr=Math.abs(rd.dr);
+    var roadY=rd.roadY;
+
+    // Clear a full grid-cell diagonal beyond the shoulder. Otherwise triangles
+    // bridge from an uncut cliff vertex across the asphalt and bury the road/signs.
+    if(adr<78){
+      var shelf=1-THREE.MathUtils.smoothstep(adr,20,31);
+      var target=rd.dr>0?roadY-1.1+Math.max(0,adr-20)*1.8:roadY-1.1-Math.max(0,adr-20)*2.0;
+      var blend=1-THREE.MathUtils.smoothstep(adr,27,78);
+      h=THREE.MathUtils.lerp(h,target,blend);
+      if(adr<=20)h=roadY-1.1;
+      else h=THREE.MathUtils.lerp(h,roadY-1.1,shelf);
+    }
+    // river bed: flatten a channel at the bottom
+    var chan=1-THREE.MathUtils.smoothstep(T.ad,46,83);
+    h=THREE.MathUtils.lerp(h, T.wy-3.2, chan);
+
+    pos.setY(i,h);
+
+    // colour: rock by altitude, greened terraces, scree on the cut faces, snow up top
+    var alt=THREE.MathUtils.clamp((h-330)/340,0,1);
+    tc.copy(cLow).lerp(cMid, THREE.MathUtils.clamp((h-40)/280,0,1))
+                 .lerp(cHi,  THREE.MathUtils.clamp((h-320)/300,0,1));
+    if(T.terr>0.12) tc.lerp(cTer, T.terr*0.62);
+    if(adr<38 && adr>9) tc.lerp(cScree, (1-adr/38)*.85);
+    tc.lerp(cSnow, alt*alt*0.07);
+    // Sedimentary bands give the gorge scale without a texture download.
+    var strata=.88+.12*fbm(x*.018+h*.011,z*.018-h*.007);
+    tc.multiplyScalar(strata);
+    tcol[i*3]=tc.r; tcol[i*3+1]=tc.g; tcol[i*3+2]=tc.b;
+  }
+  tgeo.setAttribute("color", new THREE.BufferAttribute(tcol,3));
+  tgeo.computeVertexNormals();
+  // Small, reusable GPU bump texture; no extra geometry or downloaded assets.
+  var grainData=new Uint8Array(128*128*4);
+  for(var grainY=0;grainY<128;grainY++)for(var grainX=0;grainX<128;grainX++){
+    var grainIndex=(grainY*128+grainX)*4;
+    var grain=Math.round(90+vnoise(grainX*.17,grainY*.38)*95+hash(grainX,grainY)*30);
+    grainData[grainIndex]=grainData[grainIndex+1]=grainData[grainIndex+2]=grain;grainData[grainIndex+3]=255;
+  }
+  var rockGrain=new THREE.DataTexture(grainData,128,128,THREE.RGBAFormat);
+  rockGrain.wrapS=rockGrain.wrapT=THREE.RepeatWrapping;
+  rockGrain.magFilter=rockGrain.minFilter=THREE.LinearFilter;
+  rockGrain.repeat.set(13,13);rockGrain.needsUpdate=true;
+  var terrain=new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({
+    vertexColors:true, color:0x89917C, bumpMap:rockGrain, bumpScale:.16, flatShading:false, roughness:0.98, metalness:0
+  }));
+  terrain.receiveShadow=true;
+  scene.add(terrain);
+
+  // The river surface faces upward and sits above a continuous, carved channel.
+  var riverUniforms={time:{value:0}};
+  (function(){
+    var M=1040, cross=12, geo=new THREE.BufferGeometry(), vertices=[], uv=[], indices=[];
+    for(var q=0;q<=M;q++){
+      var ang=q/M*TAU, vr=valleyR(ang), wy=riverY(ang);
+      var width=36+Math.sin(ang*7)*5;
+      for(var edge=0;edge<=cross;edge++){
+        var rr=vr+(edge/cross*2-1)*width;
+        vertices.push(Math.cos(ang)*rr,wy-.8,Math.sin(ang)*rr);
+        uv.push(q/M,edge/cross);
+      }
+      // Counterclockwise from above: the original river faced into the riverbed.
+      if(q<M)for(var strip=0;strip<cross;strip++){
+        var base=q*(cross+1)+strip,next=base+cross+1;
+        indices.push(base,next,base+1,base+1,next,next+1);
+      }
+    }
+    geo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+    geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    var water=new THREE.ShaderMaterial({uniforms:riverUniforms,
+      vertexShader:`uniform float time; varying vec2 riverUV; varying float riverDepth; varying vec3 riverWorld;
+        void main(){
+          riverUV=uv;
+          float middle=sin(uv.y*3.14159265);
+          float phase=uv.x*753.98224-time*1.3;
+          vec3 displaced=position;
+          displaced.y+=middle*(.24*sin(phase+uv.y*8.0)+.11*sin(phase*2.0-uv.y*13.0-time*.6));
+          riverWorld=(modelMatrix*vec4(displaced,1.0)).xyz;
+          vec4 p=modelViewMatrix*vec4(displaced,1.0);riverDepth=-p.z;
+          gl_Position=projectionMatrix*p;
+        }`,
+      fragmentShader:`uniform float time;varying vec2 riverUV;varying float riverDepth;varying vec3 riverWorld;
+        float waterHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float waterNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(waterHash(i),waterHash(i+vec2(1,0)),f.x),mix(waterHash(i+vec2(0,1)),waterHash(i+vec2(1,1)),f.x),f.y);}
+        void main(){
+          float v=riverUV.y;
+          float middle=sin(v*3.14159265);
+          // Fast centre current, slower banks; periodic waves close cleanly at the loop.
+          vec2 current=vec2(riverUV.x*180.0-time*.14,riverUV.y*5.0);
+          float broad=waterNoise(current+vec2(waterNoise(current*.71),waterNoise(current*.63+9.0)));
+          float detail=waterNoise(current*3.7+vec2(time*.04,-time*.03));
+          float micro=waterNoise(current*11.3);
+          float wave=(broad-.5)*.35+(detail-.5)*.12;
+          float a=broad*6.28318,b=detail*6.28318,c=micro*6.28318;
+          float ang=riverUV.x*6.2831853;
+          vec3 tangent=vec3(-sin(ang),0.0,cos(ang));
+          vec3 across=vec3(cos(ang),0.0,sin(ang));
+          vec3 normal=normalize(vec3(0.0,1.0,0.0)-tangent*(cos(a)*.06+cos(b)*.055+cos(c)*.018)-across*cos(b)*.025);
+          vec3 view=normalize(cameraPosition-riverWorld);
+          vec3 light=normalize(vec3(-.5,.85,-.3));
+          float fresnel=pow(1.0-max(dot(view,normal),0.0),4.0);
+          float reflection=pow(max(dot(normal,normalize(light+view)),0.0),85.0);
+          float bank=pow(abs(v*2.0-1.0),7.0);
+          vec3 color=mix(vec3(.19,.145,.095),vec3(.40,.33,.23),bank*.65+wave*.16+.2);
+          color=mix(color,vec3(.48,.49,.43),fresnel*.65);
+          color+=vec3(.8,.72,.52)*reflection*.48;
+          float rapid=smoothstep(.58,.85,broad);
+          float streak=smoothstep(.64,.88,detail)*smoothstep(.45,.8,micro);
+          float foam=streak*(bank*.36+rapid*middle*.19);
+          color=mix(color,vec3(.69,.65,.52),foam);
+          color=mix(color,vec3(.663,.729,.741),smoothstep(340.0,1600.0,riverDepth));
+          gl_FragColor=vec4(color,1.0);
+          #include <tonemapping_fragment>
+          #include <encodings_fragment>
+        }`
+    });
+    var river=new THREE.Mesh(geo,water);river.name="Trishuli water";scene.add(river);
+    // Partly submerged rocks make the flowing surface read at a human scale.
+    var stoneGeo=new THREE.DodecahedronBufferGeometry(1,0);
+    var stoneMat=new THREE.MeshStandardMaterial({color:0x465754,roughness:.82,flatShading:true});
+    for(var rockIndex=0;rockIndex<64;rockIndex++){
+      var ra=rockIndex/64*TAU, side=rockIndex%2?1:-1;
+      var radius=valleyR(ra)+side*(26+hash(rockIndex,8)*5);
+      var rock=new THREE.Mesh(stoneGeo,stoneMat);
+      rock.position.set(Math.cos(ra)*radius,riverY(ra)-1.5,Math.sin(ra)*radius);
+      var size=1.4+hash(rockIndex,3)*2.5;
+      rock.scale.set(size,size*.65,size*1.6);
+      rock.rotation.set(hash(rockIndex,1),ra,hash(rockIndex,5));
+      scene.add(rock);
+    }
+  })();
+
+  // ============================================================ carriageway
+  function ribbon(halfW, lift, colorFn, heightFn){
+    var g=new THREE.BufferGeometry();
+    var v=new Float32Array((N+1)*2*3), c=new Float32Array((N+1)*2*3), idx=[];
+    for(var i=0;i<=N;i++){
+      var q=i%N, P=sp[q], S=sside[q];
+      var col = colorFn ? colorFn(q) : null;
+      for(var s=0;s<2;s++){
+        var o=(i*2+s)*3, w=(s===0?-halfW:halfW);
+        v[o]=P.x+S.x*w;
+        v[o+1]=P.y+lift+(heightFn?heightFn(q,s):0);
+        v[o+2]=P.z+S.z*w;
+        if(col){ c[o]=col.r; c[o+1]=col.g; c[o+2]=col.b; }
+      }
+      if(i<N) idx.push(i*2,i*2+1,i*2+2, i*2+1,i*2+3,i*2+2);
+    }
+    g.setAttribute("position",new THREE.BufferAttribute(v,3));
+    if(colorFn) g.setAttribute("color",new THREE.BufferAttribute(c,3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+
+  var asphalt=new THREE.Mesh(ribbon(8.0,0.5,null), new THREE.MeshStandardMaterial({
+    color:0x29363B, roughness:0.38, metalness:0
+  }));
+  asphalt.receiveShadow=true; scene.add(asphalt);
+  // A continuous gravel shoulder supports roadside furniture inside the cleared cut.
+  scene.add(new THREE.Mesh(ribbon(11.2,.32,null),new THREE.MeshStandardMaterial({color:0x596054,roughness:1})));
+  // worn edge line
+  scene.add(new THREE.Mesh(ribbon(8.6,0.42,null), new THREE.MeshBasicMaterial({color:COL.kerb})));
+
+  // Guardrail posts are embedded in the visible 8.0–8.6 m shoulder.
+  // Connect eligible spans along the alignment; preserve the unprotected bends.
+  (function(){
+    var railMat=new THREE.MeshStandardMaterial({color:0x8B9288,roughness:.62,metalness:.45});
+    var postMat=new THREE.MeshStandardMaterial({color:0x626D68,roughness:.78,metalness:.35});
+    var postG=new THREE.BoxBufferGeometry(.30,1.8,.34);
+    var footG=new THREE.BoxBufferGeometry(.48,.12,.58);
+    var railG=new THREE.BoxBufferGeometry(.20,.48,1);
+    var nodes=[], spans=[], axis=new THREE.Vector3(0,0,1);
+    for(var q=0;q<N;q+=3){
+      nodes.push({index:q,point:sp[q].clone().addScaledVector(sside[q],8.16)});
+    }
+    for(var n=0;n<nodes.length;n++){
+      var from=nodes[n].index,to=nodes[(n+1)%nodes.length].index;
+      var count=(to-from+N)%N,covered=true;
+      for(var step=0;step<=count;step++){
+        var sample=(from+step)%N;
+        if(cs[sample]>.0075 || latg[sample]>.30){covered=false;break;}
+      }
+      spans.push(covered);
+    }
+    for(var n=0;n<nodes.length;n++){
+      var point=nodes[n].point;
+      if(spans[n] || spans[(n-1+nodes.length)%nodes.length]){
+        var post=new THREE.Mesh(postG,postMat);
+        post.position.copy(point).setY(point.y+1.20);
+        post.rotation.y=Math.atan2(stan[nodes[n].index].x,stan[nodes[n].index].z);
+        post.castShadow=true;scene.add(post);
+        var foot=new THREE.Mesh(footG,postMat);
+        foot.position.copy(point).setY(point.y+.46);foot.rotation.y=post.rotation.y;scene.add(foot);
+      }
+      if(!spans[n])continue;
+      var next=nodes[(n+1)%nodes.length].point;
+      var direction=next.clone().sub(point);
+      var rail=new THREE.Mesh(railG,railMat);
+      rail.position.copy(point).lerp(next,.5);rail.position.y+=1.78;
+      rail.scale.z=direction.length()+.06;
+      rail.quaternion.setFromUnitVectors(axis,direction.normalize());
+      scene.add(rail);
+    }
+  })();
+
+  // Rounded coach panels, opaque glazing, proper wheel wells and restrained trim.
+  function roundedBox(w,h,d,r){
+    var geometry=new THREE.BoxBufferGeometry(w,h,d,4,4,8),vertices=geometry.attributes.position,normals=geometry.attributes.normal;
+    var point=new THREE.Vector3(),core=new THREE.Vector3(),normal=new THREE.Vector3();
+    for(var index=0;index<vertices.count;index++){
+      point.fromBufferAttribute(vertices,index);
+      core.set(THREE.MathUtils.clamp(point.x,-w/2+r,w/2-r),THREE.MathUtils.clamp(point.y,-h/2+r,h/2-r),THREE.MathUtils.clamp(point.z,-d/2+r,d/2-r));
+      normal.copy(point).sub(core).normalize();point.copy(core).addScaledVector(normal,r);
+      vertices.setXYZ(index,point.x,point.y,point.z);normals.setXYZ(index,normal.x,normal.y,normal.z);
+    }
+    return geometry;
+  }
+  var bus=new THREE.Group(),busBody=new THREE.Group();busBody.rotation.y=Math.PI;bus.add(busBody);
+  var wheels=[],brakePanels=[],stripMats=[];
+  var matBody=new THREE.MeshStandardMaterial({color:0xCED5CD,roughness:.35,metalness:.2});
+  var matBodyLo=new THREE.MeshStandardMaterial({color:0x164851,roughness:.42,metalness:.22});
+  var matFrame=new THREE.MeshStandardMaterial({color:0x111A1E,roughness:.7});
+  var matChrome=new THREE.MeshStandardMaterial({color:0x78858A,roughness:.28,metalness:.75});
+  var matGlass=new THREE.MeshStandardMaterial({color:0x10252E,roughness:.19,metalness:.48});
+  var matTyre=new THREE.MeshStandardMaterial({color:0x101516,roughness:.96});
+  var matLamp=new THREE.MeshBasicMaterial({color:0xE8D9B6});
+  function coachPart(geometry,material,x,y,z){var mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);busBody.add(mesh);return mesh;}
+  coachPart(roundedBox(4.6,4.5,16.2,.38),matBody,0,3.7,0).castShadow=true;
+  coachPart(roundedBox(4.5,1.3,15.9,.2),matBodyLo,0,2.05,0);
+  coachPart(roundedBox(4.35,.48,15.1,.2),matBody,0,5.96,0);
+  coachPart(roundedBox(2.4,.42,3.8,.16),matBody,0,6.34,1.2);
+  // A continuous dark window band with individual mullions.
+  [-1,1].forEach(function(side){
+    coachPart(roundedBox(.12,1.9,13.8,.05),matGlass,side*2.29,4.65,.1);
+    for(var pane=0;pane<7;pane++)coachPart(new THREE.BoxBufferGeometry(.15,1.93,.09),matFrame,side*2.30,4.65,-6.25+pane*1.95);
+    coachPart(new THREE.BoxBufferGeometry(.08,.07,14),matChrome,side*2.32,3.60,0);
+    for(var hatch=0;hatch<4;hatch++){
+      coachPart(new THREE.BoxBufferGeometry(.06,.025,2.5),matChrome,side*2.31,2.8,-4.5+hatch*3);
+      coachPart(new THREE.BoxBufferGeometry(.07,.07,.3),matFrame,side*2.33,2.62,-4.5+hatch*3);
+    }
+    coachPart(new THREE.BoxBufferGeometry(.9,.1,.14),matFrame,side*2.65,4.75,-7.3);
+    coachPart(roundedBox(.22,.8,.48,.09),matFrame,side*3.05,4.45,-7.3);
+  });
+  coachPart(roundedBox(3.9,2.3,.18,.07),matGlass,0,4.49,-8.04);
+  coachPart(roundedBox(3.6,1.65,.16,.06),matGlass,0,4.66,8.04);
+  coachPart(roundedBox(4.35,.4,.35,.12),matBodyLo,0,1.59,-8.05);
+  for(var grille=0;grille<4;grille++)coachPart(new THREE.BoxBufferGeometry(2.0,.08,.10),matFrame,0,2.26+grille*.18,-8.16);
+  [-1,1].forEach(function(side){
+    coachPart(roundedBox(.74,.30,.16,.06),matLamp,side*1.55,2.55,-8.14);
+    var brake=new THREE.MeshBasicMaterial({color:0xAE382B,transparent:true,opacity:.6});brakePanels.push(brake);
+    coachPart(roundedBox(.3,.74,.15,.05),brake,side*1.85,2.7,8.10);
+    var wiper=coachPart(new THREE.BoxBufferGeometry(.055,1.05,.07),matFrame,side*.9,4.05,-8.16);wiper.rotation.z=side*.18;
+  });
+  [[-2.12,-5.1],[2.12,-5.1],[-2.12,5.1],[2.12,5.1]].forEach(function(location){
+    var arch=coachPart(new THREE.CylinderBufferGeometry(1.24,1.24,.12,24),matFrame,Math.sign(location[0])*2.30,1.27,location[1]);arch.rotation.z=Math.PI/2;
+    var wheel=new THREE.Group();wheel.position.set(location[0],1.13,location[1]);
+    var tyre=new THREE.Mesh(new THREE.CylinderBufferGeometry(1.08,1.08,.65,24),matTyre);tyre.rotation.z=Math.PI/2;wheel.add(tyre);
+    var hub=new THREE.Mesh(new THREE.CylinderBufferGeometry(.58,.58,.68,16),matChrome);hub.rotation.z=Math.PI/2;wheel.add(hub);
+    busBody.add(wheel);wheels.push(wheel);
+  });
+  scene.add(bus);
+
+  var beam=new THREE.SpotLight(0xFFE9C4, .65, 240, 0.4, 0.6, 1.5);
+  scene.add(beam); scene.add(beam.target);
+
+  // A jittered hillside grid forms connected forest belts around the drive.
+  // Positions use actual terrain vertices, so roots cannot float above the slope.
+  var treeSites=[],shrubSites=[];
+  for(var row=2;row<SEG-2;row+=2)for(var column=2;column<SEG-2;column+=2){
+    var forestRow=row+(hash(row,column)>.5?1:0),forestColumn=column+(hash(column,row+7)>.5?1:0);
+    var vi=forestRow*(SEG+1)+forestColumn,tx=pos.getX(vi),tz=pos.getZ(vi),ty=pos.getY(vi);
+    var td=roadDist(tx,tz),distance=Math.abs(td.dr),info=terrainAt(tx,tz);
+    if(distance<20 || distance>360 || info.ad<66 || ty>730)continue;
+    var grove=vnoise(tx*.006+17,tz*.006+3);
+    if(distance<36){
+      if(hash(row,column+19)>.26)shrubSites.push(new THREE.Vector3(tx,ty-.25,tz));
+    }else if(hash(row,column+41)<.78+grove*.20){
+      treeSites.push(new THREE.Vector3(tx,ty-.45,tz));
+    }
+  }
+  // Cutout leaf clusters give the canopy gaps and fine edges at a low polygon cost.
+  var leafCanvas=document.createElement("canvas");leafCanvas.width=leafCanvas.height=256;
+  var leafContext=leafCanvas.getContext("2d");
+  for(var leaf=0;leaf<1100;leaf++){
+    var lx=hash(leaf,17)*2-1,ly=hash(leaf,31)*2-1;
+    if(lx*lx+ly*ly> .73+hash(leaf,41)*.25 || (ly<-.1 && Math.abs(lx)<.09 && hash(leaf,7)<.45))continue;
+    var shade=Math.floor(125+hash(leaf,23)*90);
+    leafContext.fillStyle="rgb("+Math.floor(shade*.83)+","+shade+","+Math.floor(shade*.68)+")";
+    leafContext.beginPath();leafContext.ellipse(128+lx*116,128+ly*114,4+hash(leaf,6)*7,2+hash(leaf,9)*4,hash(leaf,3)*TAU,0,TAU);leafContext.fill();
+  }
+  var leafTexture=new THREE.CanvasTexture(leafCanvas);leafTexture.anisotropy=2;
+  var crownGeo=new THREE.BufferGeometry(),leafVertices=[],leafUV=[],leafIndices=[];
+  for(var card=0;card<3;card++){
+    var angle=card*Math.PI/3,cx=Math.cos(angle),cz=Math.sin(angle),base=card*4;
+    leafVertices.push(-cx,-1,-cz,cx,-1,cz,cx,1,cz,-cx,1,-cz);
+    leafUV.push(0,0,1,0,1,1,0,1);leafIndices.push(base,base+1,base+2,base,base+2,base+3);
+  }
+  crownGeo.setAttribute("position",new THREE.Float32BufferAttribute(leafVertices,3));crownGeo.setAttribute("uv",new THREE.Float32BufferAttribute(leafUV,2));crownGeo.setIndex(leafIndices);crownGeo.computeVertexNormals();
+  var forestMaterial=new THREE.MeshStandardMaterial({map:leafTexture,color:0xffffff,alphaTest:.42,side:THREE.DoubleSide,roughness:1});
+  // Fade out fine foliage into the atmospheric distance before it shimmers.
+  forestMaterial.onBeforeCompile=function(shader){
+    shader.vertexShader=shader.vertexShader.replace("#include <common>","#include <common>\nvarying float forestDistance;").replace("#include <project_vertex>","#include <project_vertex>\nforestDistance = -mvPosition.z;");
+    shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\nvarying float forestDistance;").replace("#include <alphatest_fragment>","diffuseColor.a *= 1.0-smoothstep(430.0,650.0,forestDistance);\n#include <alphatest_fragment>");
+  };
+  var crowns=new THREE.InstancedMesh(crownGeo,forestMaterial,treeSites.length*4);
+  var trunks=new THREE.InstancedMesh(new THREE.CylinderBufferGeometry(.18,.38,1,5),new THREE.MeshStandardMaterial({color:0x3D4436,roughness:1}),treeSites.length);
+  var undergrowth=new THREE.InstancedMesh(crownGeo,forestMaterial,shrubSites.length);
+  var plant=new THREE.Object3D(),leafColor=new THREE.Color();
+  treeSites.forEach(function(point,index){
+    var grove=vnoise(point.x*.009,point.z*.009);
+    var height=9+hash(index,8)*8+grove*4,width=6.2+hash(index,11)*3.8;
+    plant.rotation.set(0,hash(index,22)*TAU,0);
+    plant.position.copy(point).setY(point.y+height*.30);plant.scale.set(.8,height*.64,.8);plant.updateMatrix();trunks.setMatrixAt(index,plant.matrix);
+    for(var lobe=0;lobe<4;lobe++){
+      var angle=lobe*2.4+hash(index,15)*TAU;
+      plant.position.copy(point).add(new THREE.Vector3(Math.sin(angle)*width*.34,height*(.49+lobe*.08),Math.cos(angle)*width*.34));
+      plant.scale.set(width*(lobe===3?.67:.87),height*(.28+hash(index,lobe)*.10),width*.82);
+      plant.rotation.set(0,angle,(hash(index,lobe+13)-.5)*.14);plant.updateMatrix();crowns.setMatrixAt(index*4+lobe,plant.matrix);
+      leafColor.setHex([0x6A8758,0x789866,0x506D48,0x839868][index%4]).multiplyScalar(.83+grove*.25+hash(index,6)*.12);crowns.setColorAt(index*4+lobe,leafColor);
+    }
+  });
+  shrubSites.forEach(function(point,index){
+    var width=2.1+hash(index,29)*2.8,height=1.5+hash(index,37)*2.2;
+    plant.position.copy(point).setY(point.y+height*.65);plant.rotation.set(0,hash(index,49)*TAU,0);plant.scale.set(width,height,width);plant.updateMatrix();undergrowth.setMatrixAt(index,plant.matrix);
+    leafColor.setHex(0x7A9460).multiplyScalar(.8+hash(index,33)*.3);undergrowth.setColorAt(index,leafColor);
+  });
+  crowns.frustumCulled=trunks.frustumCulled=undergrowth.frustumCulled=false;
+  scene.add(crowns,trunks,undergrowth);
+
+  // Painted edge lines and broken centre line follow the road's elevation.
+  function alignmentLine(offset,color,dashed){
+    var points=[];
+    for(var q=0;q<N;q++){
+      if(dashed && q%8>3)continue;
+      [q,(q+1)%N].forEach(function(index){points.push(sp[index].clone().addScaledVector(sside[index],offset).setY(sp[index].y+.74));});
+    }
+    scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:color,transparent:true,opacity:.72})));
+  }
+  alignmentLine(0,0xE3E2D3,true);alignmentLine(-7.1,0xD2AF57,false);alignmentLine(7.1,0xD2AF57,false);
+  // Roadside masonry and utility poles add familiar scale.
+  var blocks=new THREE.InstancedMesh(new THREE.BoxBufferGeometry(.72,1.5,2.2),new THREE.MeshStandardMaterial({color:0xADB3A5,roughness:.95}),120);
+  var roadside=new THREE.Object3D();
+  for(var b=0;b<120;b++){
+    var bi=Math.floor(b/120*N),bp=sp[bi];roadside.position.copy(bp).addScaledVector(sside[bi],8.15).setY(bp.y+1.05);
+    roadside.rotation.y=Math.atan2(stan[bi].x,stan[bi].z);roadside.scale.set(1,1,1);roadside.updateMatrix();blocks.setMatrixAt(b,roadside.matrix);
+  }
+  scene.add(blocks);
+  // Shoulder-mounted concrete poles, crossarms, and three continuous conductors.
+  var poleGeo=new THREE.CylinderBufferGeometry(.13,.22,10,10),poleMat=new THREE.MeshStandardMaterial({color:0x727C76,roughness:.92});
+  var armGeo=new THREE.BoxBufferGeometry(2.3,.14,.18),armMat=new THREE.MeshStandardMaterial({color:0x454E4A,roughness:.65,metalness:.4});
+  var insulatorGeo=new THREE.CylinderBufferGeometry(.095,.12,.30,8),insulatorMat=new THREE.MeshStandardMaterial({color:0x4A574E,roughness:.4});
+  var wireVertices=[],wireNormals=[],wireIndices=[];
+  for(var poleIndex=0;poleIndex<70;poleIndex++){
+    var pi=Math.floor(poleIndex/70*N),pj=Math.floor((poleIndex+1)/70*N)%N;
+    var start=sp[pi].clone().addScaledVector(sside[pi],-10.1),end=sp[pj].clone().addScaledVector(sside[pj],-10.1);
+    var pole=new THREE.Mesh(poleGeo,poleMat);pole.position.copy(start).setY(start.y+5.3);scene.add(pole);
+    var arm=new THREE.Mesh(armGeo,armMat);arm.position.copy(start).setY(start.y+9.8);arm.rotation.y=Math.atan2(stan[pi].x,stan[pi].z);scene.add(arm);
+    for(var conductor=-1;conductor<=1;conductor++){
+      var anchor=start.clone().addScaledVector(sside[pi],conductor*.85).setY(start.y+10.17);
+      var finish=end.clone().addScaledVector(sside[pj],conductor*.85).setY(end.y+10.17);
+      var insulator=new THREE.Mesh(insulatorGeo,insulatorMat);insulator.position.copy(anchor).setY(anchor.y-.15);scene.add(insulator);
+      var span=anchor.distanceTo(finish),sag=Math.min(1.4,span*.018),offset=wireVertices.length/3;
+      var direction=finish.clone().sub(anchor).normalize(),across=new THREE.Vector3().crossVectors(direction,UP).normalize();
+      for(var segment=0;segment<=24;segment++){
+        var f=segment/24,point=anchor.clone().lerp(finish,f);
+        point.y-=4*sag*f*(1-f);
+        var tangent=finish.clone().sub(anchor);tangent.y-=4*sag*(1-2*f);tangent.normalize();
+        var vertical=new THREE.Vector3().crossVectors(across,tangent).normalize();
+        for(var side=0;side<5;side++){
+          var angle=side/5*TAU,normal=across.clone().multiplyScalar(Math.cos(angle)).addScaledVector(vertical,Math.sin(angle));
+          var vertex=point.clone().addScaledVector(normal,.025);
+          wireVertices.push(vertex.x,vertex.y,vertex.z);wireNormals.push(normal.x,normal.y,normal.z);
+          if(segment<24){var a=offset+segment*5+side,b=offset+segment*5+(side+1)%5;wireIndices.push(a,a+5,b,b,a+5,b+5);}
+        }
+      }
+    }
+  }
+  var wireGeometry=new THREE.BufferGeometry();wireGeometry.setAttribute("position",new THREE.Float32BufferAttribute(wireVertices,3));wireGeometry.setAttribute("normal",new THREE.Float32BufferAttribute(wireNormals,3));wireGeometry.setIndex(wireIndices);
+  scene.add(new THREE.Mesh(wireGeometry,new THREE.MeshStandardMaterial({color:0x303A39,roughness:.72,metalness:.25})));
+
+  // The familiar red-rimmed speed sign, mounted on the left shoulder.
+  var signCanvas=document.createElement("canvas");signCanvas.width=signCanvas.height=128;
+  var signContext=signCanvas.getContext("2d");
+  signContext.fillStyle="#be4034";signContext.beginPath();signContext.arc(64,64,62,0,TAU);signContext.fill();
+  signContext.fillStyle="#eeeede";signContext.beginPath();signContext.arc(64,64,52,0,TAU);signContext.fill();
+  signContext.fillStyle="#242c2b";signContext.font="bold 60px sans-serif";signContext.textAlign="center";signContext.textBaseline="middle";signContext.fillText("40",64,68);
+  var signTexture=new THREE.CanvasTexture(signCanvas);
+  var signMaterial=new THREE.MeshStandardMaterial({map:signTexture,roughness:.8,side:THREE.DoubleSide});
+  var signGeometry=new THREE.CircleBufferGeometry(1.15,24);
+  var signPostGeometry=new THREE.CylinderBufferGeometry(.1,.13,3.5,6);
+  for(var signIndex=0;signIndex<8;signIndex++){
+    var si=Math.floor((signIndex+.4)/8*N),location=sp[si].clone().addScaledVector(sside[si],-9.65);
+    var signPost=new THREE.Mesh(signPostGeometry,poleMat);signPost.position.copy(location).setY(location.y+2.03);scene.add(signPost);
+    var sign=new THREE.Mesh(signGeometry,signMaterial);sign.position.copy(location).setY(location.y+3.8);
+    sign.rotation.y=Math.atan2(stan[si].x,stan[si].z)+Math.PI;scene.add(sign);
+  }
+
+  // Two distinct vehicle silhouettes. Static model parts are merged by material,
+  // then instanced; detailed traffic does not require one draw call per detail.
+  var trafficCount=10,trafficModels=[];
+  function buildTrafficModel(suv){
+    var buckets={},count=trafficCount/2;
+    var materials={paint:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.28,metalness:.32}),glass:matGlass,trim:matFrame,metal:matChrome,tyre:matTyre,light:matLamp,rear:new THREE.MeshBasicMaterial({color:0x9F302A})};
+    function part(key,geometry,x,y,z,rx,ry,rz){
+      var transform=new THREE.Object3D();transform.position.set(x,y,z);transform.rotation.set(rx||0,ry||0,rz||0);transform.updateMatrix();
+      var g=geometry.clone();g.applyMatrix4(transform.matrix);
+      if(!buckets[key])buckets[key]={vertices:[],normals:[],indices:[]};
+      var bucket=buckets[key],base=bucket.vertices.length/3;
+      bucket.vertices.push(...g.attributes.position.array);bucket.normals.push(...g.attributes.normal.array);
+      if(g.index)for(var idx=0;idx<g.index.count;idx++)bucket.indices.push(base+g.index.array[idx]);
+      else for(var idx=0;idx<g.attributes.position.count;idx++)bucket.indices.push(base+idx);
+      g.dispose();
+    }
+    var length=suv?7.9:7.5,lift=suv?.16:0,roof=suv?3.55:3.05;
+    part('paint',roundedBox(3.55,1.08,length,.30),0,1.57+lift,0);
+    part('trim',roundedBox(3.4,.25,length-.12,.10),0,1.02+lift,0);
+    part('paint',roundedBox(3.35,.24,2.08,.10),0,2.12+lift,2.57);
+    // Sloping front and rear glass; the SUV gets a taller, longer passenger cell.
+    var rearBase=suv?-3.12:-2.5,rearTop=suv?-2.4:-1.42,frontTop=.62,frontBase=1.8;
+    var cabin=new THREE.BufferGeometry();
+    cabin.setAttribute('position',new THREE.Float32BufferAttribute([
+      -1.58,2.04+lift,rearBase,1.58,2.04+lift,rearBase,-1.58,2.04+lift,frontBase,1.58,2.04+lift,frontBase,
+      -1.28,roof,rearTop,1.28,roof,rearTop,-1.28,roof,frontTop,1.28,roof,frontTop],3));
+    cabin.setIndex([0,4,5,0,5,1,2,3,7,2,7,6,0,2,6,0,6,4,1,5,7,1,7,3,4,6,7,4,7,5]);cabin.computeVertexNormals();
+    part('glass',cabin,0,0,0);
+    part('paint',roundedBox(2.67,.15,frontTop-rearTop+.20,.065),0,roof+.045,(frontTop+rearTop)/2);
+    [-1,1].forEach(function(side){
+      part('trim',new THREE.BoxBufferGeometry(.13,roof-2.05,.13),side*1.42,(roof+2.05)/2,-.30);
+      part('paint',roundedBox(.12,.17,.44,.045),side*1.81,2.37+lift,1.32);
+      part('metal',roundedBox(.07,.055,.33,.02),side*1.78,1.98+lift,-.55);
+      part('trim',new THREE.BoxBufferGeometry(.025,.53,.025),side*1.78,1.66+lift,-.3);
+      part('light',roundedBox(.73,.17,.16,.065),side*1.20,1.85+lift,length/2-.02);
+      part('rear',roundedBox(.74,.22,.16,.06),side*1.19,1.84+lift,-length/2+.02);
+      if(suv)part('metal',roundedBox(.09,.1,3.25,.035),side*1.06,roof+.21,-.8);
+    });
+    part('trim',roundedBox(1.65,.36,.15,.06),0,1.54+lift,length/2+.02);
+    for(var slat=0;slat<4;slat++)part('metal',new THREE.BoxBufferGeometry(1.43,.026,.025),0,1.42+lift+slat*.08,length/2+.104);
+    part('metal',roundedBox(.62,.19,.06,.015),0,1.18+lift,length/2+.12);
+    var radius=suv?.76:.67;
+    [-1,1].forEach(function(side){[-2.40,2.35].forEach(function(axle){
+      part('trim',new THREE.CylinderBufferGeometry(radius+.11,radius+.11,.10,24),side*1.75,.5+radius,axle,0,0,Math.PI/2);
+      part('tyre',new THREE.CylinderBufferGeometry(radius,radius,.46,24),side*1.68,.5+radius,axle,0,0,Math.PI/2);
+      part('metal',new THREE.CylinderBufferGeometry(radius*.58,radius*.58,.48,16),side*1.68,.5+radius,axle,0,0,Math.PI/2);
+      part('trim',new THREE.CylinderBufferGeometry(radius*.19,radius*.19,.50,12),side*1.68,.5+radius,axle,0,0,Math.PI/2);
+    });});
+    var batches=[];
+    Object.keys(buckets).forEach(function(key){
+      var data=buckets[key],geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.vertices,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.normals,3));geometry.setIndex(data.indices);
+      var mesh=new THREE.InstancedMesh(geometry,materials[key],count);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if(key==='paint')for(var car=0;car<count;car++)mesh.setColorAt(car,new THREE.Color([0xBFC7C5,0x263D48,0x752F32,0xC7C6B8,0x45534D][(car+(suv?2:0))%5]));
+      scene.add(mesh);batches.push(mesh);
+    });
+    return batches;
+  }
+  trafficModels.push(buildTrafficModel(false),buildTrafficModel(true));
+  var trafficPose=new THREE.Object3D();
+  function updateTraffic(){
+    for(var vehicle=0;vehicle<trafficCount;vehicle++){
+      var phase=(vehicle*N/trafficCount-visualTime*4+N*100)%N,ti=Math.floor(phase),tj=(ti+1)%N,fraction=phase-ti;
+      var side=sside[ti].clone().lerp(sside[tj],fraction).normalize(),direction=stan[ti].clone().lerp(stan[tj],fraction).normalize();
+      trafficPose.position.copy(sp[ti]).lerp(sp[tj],fraction).addScaledVector(side,3.5);
+      trafficPose.rotation.set(0,Math.atan2(direction.x,direction.z)+Math.PI,0);trafficPose.updateMatrix();
+      trafficModels[vehicle%2].forEach(function(mesh){mesh.setMatrixAt(Math.floor(vehicle/2),trafficPose.matrix);});
+    }
+    trafficModels.forEach(function(batches){batches.forEach(function(mesh){mesh.instanceMatrix.needsUpdate=true;});});
+  }
+
+  // ============================================================ lighting
+  scene.add(new THREE.HemisphereLight(0x93ADB7, 0x101B20, 0.42));
+  var sun=new THREE.DirectionalLight(0xFFE0BD, 1.18);
+  sun.position.set(-620,480,-420);
+  sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
+  var sc=sun.shadow.camera;
+  sc.left=-900; sc.right=900; sc.top=900; sc.bottom=-900; sc.near=180; sc.far=2200;
+  scene.add(sun);
+  var rimL=new THREE.DirectionalLight(0x90BDCF, 0.26);
+  rimL.position.set(520,190,600); scene.add(rimL);
+
+  // Guardrails and river stones share geometry: submit each group in one GPU draw.
+  var staticBatches=new Map();
+  scene.children.forEach(function(object){
+    if(!object.isMesh || object.isInstancedMesh || object.material.transparent || object===terrain)return;
+    var key=object.geometry.uuid+"/"+object.material.uuid;
+    if(!staticBatches.has(key))staticBatches.set(key,[]);
+    staticBatches.get(key).push(object);
+  });
+  staticBatches.forEach(function(objects){
+    if(objects.length<2)return;
+    var batch=new THREE.InstancedMesh(objects[0].geometry,objects[0].material,objects.length);
+    batch.castShadow=objects[0].castShadow;batch.receiveShadow=objects[0].receiveShadow;
+    objects.forEach(function(object,index){object.updateMatrix();batch.setMatrixAt(index,object.matrix);scene.remove(object);});
+    batch.instanceMatrix.needsUpdate=true;scene.add(batch);
+  });
+  scene.children.forEach(function(object){
+    if(object.isMesh && true){object.updateMatrix();object.matrixAutoUpdate=false;}
+  });
+
+  var cameraMode="follow";
+  document.querySelectorAll("[data-view]").forEach(function(button){
+    button.addEventListener("click",function(){
+      cameraMode=button.dataset.view;shotTime=14;viewYaw=0;viewLift=0;viewZoom=1;
+      document.querySelectorAll("[data-view]").forEach(function(item){item.setAttribute("aria-pressed",String(item===button));});
+      resize();wakeFrame();
+    });
+  });
+  // ============================================================ loop
+  var TIME_SCALE=1.15, shotTime=0, playbackRate=TIME_SCALE;
+  // One uninterrupted establishing shot: gorge, approach, descent, close pursuit.
+  var openingPath=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(145,185,75),new THREE.Vector3(112,135,95),
+    new THREE.Vector3(79,70,51),new THREE.Vector3(58,42,26)
+  ]);
+  document.getElementById("c").title="";
+  document.getElementById("c").addEventListener("dblclick",function(){
+    shotTime=0;s=0;cameraReady=false;camRoll=0;history.length=0;
+    viewYaw=0;viewLift=0;viewZoom=1;paused=false;visualTime=0;
+    clock.getDelta();wakeFrame();
+    flagCount=0;
+  });
+  var s=0, bank=0, wheelSpin=0, phones=0, flagCount=0, labelTick=0;
+  var camPos=new THREE.Vector3(), camAim=new THREE.Vector3(), cameraReady=false;
+  var camHeading=new THREE.Vector3(), camRig=new THREE.Vector3(62,46,29), camRoll=0;
+  function lanePoint(sample){
+    sample=(sample%N+N)%N;
+    var from=Math.floor(sample),to=(from+1)%N,fraction=sample-from;
+    var side=sside[from].clone().lerp(sside[to],fraction).normalize();
+    return sp[from].clone().lerp(sp[to],fraction).addScaledVector(side,-3.5);
+  }
+  function cameraFloor(x,z){
+    var gx=THREE.MathUtils.clamp((x+HALF)/EXT*SEG,0,SEG-1.001);
+    var gz=THREE.MathUtils.clamp((z+HALF)/EXT*SEG,0,SEG-1.001);
+    var ix=Math.floor(gx),iz=Math.floor(gz),stride=SEG+1;
+    return Math.max(pos.getY(iz*stride+ix),pos.getY(iz*stride+ix+1),pos.getY((iz+1)*stride+ix),pos.getY((iz+1)*stride+ix+1));
+  }
+  var clock=new THREE.Clock();
+  var frameRequest=0,lastFrameTime=null,frameDebt=0,shadowDebt=0,slowFrames=0;
+  var paused=false,visualTime=0,viewYaw=0,viewLift=0,viewZoom=1,dragPoint=null;
+  var canvas=document.getElementById("c");
+  canvas.tabIndex=0;
+  canvas.setAttribute("aria-label","Interactive gorge. Drag to look, scroll to zoom, Space to pause, R to reset view.");
+  canvas.style.touchAction="none";canvas.style.cursor="grab";
+  function wakeFrame(){
+    if(!frameRequest && !pageHidden){lastFrameTime=null;frameRequest=requestAnimationFrame(frame);}
+  }
+  canvas.addEventListener("pointerdown",function(event){
+    if(event.button!==0)return;
+    canvas.focus({preventScroll:true});canvas.setPointerCapture(event.pointerId);
+    dragPoint={x:event.clientX,y:event.clientY};canvas.style.cursor="grabbing";
+  });
+  canvas.addEventListener("pointermove",function(event){
+    if(!dragPoint)return;
+    viewYaw=THREE.MathUtils.clamp(viewYaw+(event.clientX-dragPoint.x)*.002,-.42,.42);
+    viewLift=THREE.MathUtils.clamp(viewLift+(event.clientY-dragPoint.y)*.12,-10,42);
+    dragPoint={x:event.clientX,y:event.clientY};wakeFrame();
+  });
+  function endDrag(){dragPoint=null;canvas.style.cursor="grab";}
+  canvas.addEventListener("pointerup",endDrag);canvas.addEventListener("pointercancel",endDrag);
+  canvas.addEventListener("lostpointercapture",endDrag);
+  canvas.addEventListener("wheel",function(event){
+    event.preventDefault();viewZoom=THREE.MathUtils.clamp(viewZoom+event.deltaY*.0006,.82,1.35);wakeFrame();
+  },{passive:false});
+  canvas.addEventListener("keydown",function(event){
+    if(event.code==="Space"){
+      event.preventDefault();if(event.repeat)return;
+      paused=!paused;document.getElementById("pause").textContent=paused?"Resume":"Pause";clock.getDelta();labelTick=.126;wakeFrame();
+    }else if(event.code==="KeyR"){
+      viewYaw=0;viewLift=0;viewZoom=1;wakeFrame();
+    }
+  });
+  var pageHidden=false;
+  document.addEventListener("visibilitychange",function(){
+    pageHidden=document.hidden;
+    if(pageHidden){cancelAnimationFrame(frameRequest);frameRequest=0;}
+    else {lastFrameTime=null;frameDebt=0;clock.getDelta();frameRequest=requestAnimationFrame(frame);}
+  });
+  var vTmp=new THREE.Vector3();
+
+  var panel=document.getElementById("readout"),history=[];
+  function updatePanel(g,v,r,s){
+    document.getElementById("speed").textContent=Math.round(v*3.6);
+    document.getElementById("progress").style.width=(s/N*100)+"%";
+  }
+  document.getElementById("pause").addEventListener("click",function(){
+    paused=!paused;clock.getDelta();this.textContent=paused?"Resume":"Pause";wakeFrame();
+  });
+  function resize(){
+    // Bound the drawing buffer even on Retina / 4K displays.
+    var detail=cameraMode==="road"?renderScale*1.12:renderScale;
+    var pixelBudget=cameraMode==="road"?2600000:2000000;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,detail,Math.sqrt(pixelBudget/(innerWidth*innerHeight))));
+    renderer.setSize(innerWidth,innerHeight,false);
+    camera.aspect=innerWidth/innerHeight;
+    camera.fov=camera.aspect<1?62:50; camera.updateProjectionMatrix();
+  }
+  addEventListener("resize",function(){resize();if(REDUCED || paused)wakeFrame();}); resize();
+
+  function frame(timestamp){
+    if(pageHidden)return;
+    frameRequest=requestAnimationFrame(frame);
+    // A 120 Hz screen must not double the simulation and draw-call workload.
+    if(typeof timestamp==="number"){
+      if(lastFrameTime===null){lastFrameTime=timestamp;}
+      else {
+        var elapsed=timestamp-lastFrameTime;lastFrameTime=timestamp;frameDebt+=elapsed;
+        if(frameDebt<1000/60-.3)return;
+        frameDebt=Math.max(0,frameDebt-1000/60);
+        if(frameDebt>1000/60)frameDebt%=1000/60;
+        slowFrames=elapsed>24?slowFrames+1:Math.max(0,slowFrames-1);
+        if(slowFrames>90 && renderScale>1){renderScale=Math.max(1,renderScale-.15);slowFrames=0;resize();}
+      }
+    }
+    var rawDt=Math.min(clock.getDelta(),0.05);
+    var dt=paused?0:rawDt;
+    if(!REDUCED)visualTime+=dt;
+    shadowDebt+=dt;
+    if(shadowDebt>=1/20){renderer.shadowMap.needsUpdate=true;shadowDebt=0;}
+    if(!REDUCED)shotTime+=dt;
+    var opening=REDUCED?1:THREE.MathUtils.smootherstep(shotTime,0,14);
+    playbackRate=REDUCED?0:THREE.MathUtils.lerp(.65,TIME_SCALE,THREE.MathUtils.smootherstep(shotTime,3,12));
+    if(!REDUCED){
+      var qi=Math.floor(s)%N;
+      var dsStep=Math.max(0.4, sp[qi].distanceTo(sp[(qi+1)%N]));
+      s += dt * (spd[qi]/dsStep) * playbackRate;
+    }
+    if(s>=N){ s-=N; flagCount=0;  }
+
+    var i0=Math.floor(s), f=s-i0, i1=(i0+1)%N;
+    var P=sp[i0].clone().lerp(sp[i1],f).addScaledVector(sside[i0],-3.5);
+    var T=stan[i0].clone().lerp(stan[i1],f).normalize();
+    var S=sside[i0];
+    var g=latg[i0]+(latg[i1]-latg[i0])*f;
+    var v=spd[i0]+(spd[i1]-spd[i0])*f;
+    var al=along[i0];
+    var r=cs[i0]>1e-5?1/cs[i0]:Infinity;
+
+    // place and roll the bus
+    bus.position.copy(P).setY(P.y+0.55);
+    var yaw=Math.atan2(T.x,T.z);
+    bus.rotation.set(0,yaw,0);
+    var nextT=stan[(i0+5)%N];
+    var sideSign=Math.sign(T.x*nextT.z-T.z*nextT.x)||1;
+    var targetBank=-g*0.30*sideSign;
+    bank+=(targetBank-bank)*Math.min(1,dt*5);
+    bus.rotateZ(bank);
+
+    // tyres turn with distance covered
+    wheelSpin += REDUCED?0:(v*dt*playbackRate)/1.55;
+    for(k=0;k<wheels.length;k++) wheels[k].rotation.x = -wheelSpin;
+
+    // brake lamps respond to real deceleration
+    var braking=THREE.MathUtils.clamp(-al*3.4,0,1);
+    for(k=0;k<brakePanels.length;k++) brakePanels[k].opacity=0.2+braking*0.78;
+
+    // decorative strips flicker faintly, as they do
+    var flick=REDUCED?.86:.86+Math.sin(visualTime*2.1)*.025;
+    for(k=0;k<stripMats.length;k++) stripMats[k].color.setRGB(0.91*flick,0.85*flick,0.71*flick);
+
+    beam.position.copy(P).setY(P.y+3.4);
+    beam.target.position.copy(P).addScaledVector(T,110).setY(P.y-4);
+
+    var cameraDt=paused || REDUCED?1:dt;
+    // Anticipate the next bend rather than snapping to the bus's instantaneous heading.
+    var preview=stan[(i0+16)%N];
+    var heading=T.clone().lerp(preview,.32).normalize();
+    if(!cameraReady)camHeading.copy(heading);
+    camHeading.lerp(heading,1-Math.exp(-cameraDt*2.3)).normalize();
+    var camSide=new THREE.Vector3().crossVectors(camHeading,UP).normalize();
+    var aheadLoad=latg[(i0+20)%N];
+    var turn=THREE.MathUtils.smoothstep(Math.max(g,aheadLoad),.18,.55);
+    // Two slow, continuous gorge reveals per circuit, easing back into intimate chase.
+    var reveal=REDUCED?0:Math.pow(.5+.5*Math.sin(s/N*TAU*2-.9),12)*(1-turn*.8);
+    var drift=REDUCED?0:Math.sin(s/N*TAU*2)*3;
+    var rigTarget=new THREE.Vector3(62+reveal*12,44+reveal*45,27+drift+reveal*9);
+    if(cameraMode==="valley")rigTarget.set(110,115,55);
+    if(opening<1){
+      var openingRig=openingPath.getPoint(opening);
+      rigTarget.lerp(openingRig,1-THREE.MathUtils.smootherstep(shotTime,11,14));
+    }
+    if(!cameraReady)camRig.copy(rigTarget);
+    camRig.lerp(rigTarget,1-Math.exp(-cameraDt*.85));
+    var orbitHeading=camHeading.clone().applyAxisAngle(UP,viewYaw);
+    var orbitSide=new THREE.Vector3().crossVectors(orbitHeading,UP).normalize();
+    var want=P.clone().addScaledVector(orbitHeading,-camRig.x*viewZoom).addScaledVector(orbitSide,camRig.z*viewZoom).setY(P.y+camRig.y*viewZoom+viewLift);
+    var aim=P.clone().addScaledVector(camHeading,14*opening).addScaledVector(camSide,reveal*10+(1-opening)*23).setY(P.y+5-reveal*18-(1-opening)*32);
+    bus.visible=cameraMode!=="road";
+    if(cameraMode==="road"){
+      var driverPoint=lanePoint(s+2);
+      want.copy(driverPoint).setY(driverPoint.y+5.5);
+      var roadAhead=lanePoint(s+25);aim.copy(roadAhead).setY(roadAhead.y+4.8);
+    }
+    // Sample the sight line before easing: cliffs cannot silently swallow the shot.
+    var clearY=cameraFloor(want.x,want.z)+14;
+    for(var rayStep=2;rayStep<=8;rayStep++){
+      var mix=rayStep/8,rx=aim.x+(want.x-aim.x)*mix,rz=aim.z+(want.z-aim.z)*mix;
+      clearY=Math.max(clearY,aim.y+(cameraFloor(rx,rz)+6-aim.y)/mix);
+    }
+    if(cameraMode!=="road")want.y=Math.max(want.y,clearY);
+    if(!cameraReady){camPos.copy(want);camAim.copy(aim);cameraReady=true;}
+    camPos.lerp(want,1-Math.exp(-cameraDt*4.2));
+    camAim.lerp(aim,1-Math.exp(-cameraDt*5));
+    if(cameraMode==="road")camPos.copy(want);
+    camPos.y=Math.max(camPos.y,cameraFloor(camPos.x,camPos.z)+(cameraMode==="road"?1.5:12));
+    camera.position.copy(camPos);camera.lookAt(camAim);
+    camRoll+=(0-camRoll)*(1-Math.exp(-cameraDt*1.5));
+    camera.rotateZ(camRoll);
+    var fovTarget=(camera.aspect<1?62:49)+(1-opening)*5;
+    camera.fov+=(fovTarget-camera.fov)*(1-Math.exp(-cameraDt*1.2));
+    if(Math.abs(fovTarget-camera.fov)>.001)camera.updateProjectionMatrix();
+
+    // Reveal the instrument after the landscape has established itself.
+    var hudReveal=REDUCED?1:THREE.MathUtils.smoothstep(shotTime,5,9);
+    panel.style.opacity=String(hudReveal);
+    panel.style.transform="translateY("+((1-hudReveal)*12)+"px)";
+    riverUniforms.time.value=REDUCED?0:visualTime;
+
+    updateTraffic();
+    // Only the visible DOM instrument updates, at 8 Hz.
+    labelTick+=dt;
+    if(REDUCED || labelTick>.125){labelTick=0;updatePanel(g,v,r,s);}
+
+    renderer.render(scene,camera);
+    if(REDUCED || paused){cancelAnimationFrame(frameRequest);frameRequest=0;}
+
+  }
+  frame();
+})();
+</script></body></html>
