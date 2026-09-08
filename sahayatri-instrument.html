@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0c">
 <title>Sahayatri Corner Instrument</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,6 +76,75 @@
   #legend .note b{color:var(--sand-dim);font-weight:500;}
 
   @media (max-width:820px){ #legend{display:none;} }
+
+  /* Presentation layer: the road stays the protagonist. */
+  :root{--mono:"IBM Plex Mono",monospace;--muted:#9c968b;}
+  #stage{filter:none;}
+  .scrim{background:linear-gradient(90deg,rgba(8,10,12,.5),transparent 45%),linear-gradient(180deg,rgba(8,10,12,.88),transparent 30%,transparent 60%,rgba(8,10,12,.92)),radial-gradient(ellipse at 53% 50%,transparent 25%,rgba(8,10,12,.40));}
+  body:after{content:"";position:fixed;inset:12px;pointer-events:none;border:1px solid rgba(212,195,163,.13);z-index:5;}
+  #brand{top:36px;left:42px;}
+  #brand .name{font-size:24px;letter-spacing:.3em;}
+  #brand .sub{font:9px var(--mono);letter-spacing:.12em;color:#a59e90;max-width:420px;line-height:1.8;}
+  #modes{top:34px;right:42px;gap:10px;}
+  #modes .lab{font:9px var(--mono);letter-spacing:.16em;}
+  .seg{background:rgba(12,15,17,.78);border-color:rgba(212,195,163,.25);padding:3px;gap:3px;}
+  .seg button{font-size:10px;padding:9px 14px;letter-spacing:.03em;}
+  .seg button+button{border:0;}
+  .seg button[aria-pressed="true"]{background:#d4c3a3;box-shadow:0 0 24px #d4c3a310;}
+  #blind{max-width:275px;background:#0b0d10dc;padding:12px;}
+  .eyebrow{display:flex;align-items:center;gap:10px;font:9px var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--sand);}
+  .eyebrow:before{content:"";width:24px;height:1px;background:var(--hot);}
+  #legend{left:42px;bottom:99px;max-width:255px;gap:8px;}
+  #legend .cap{font:8px/1.7 var(--mono);letter-spacing:.12em;}
+  #legend .note{font-size:10px;line-height:1.7;margin:4px 0 0;color:#aaa397;}
+  #legend .bar{height:2px;}
+  #readout{right:42px;bottom:105px;width:274px;padding:22px 24px 20px;background:linear-gradient(135deg,rgba(24,27,28,.95),rgba(10,13,15,.93));border:1px solid #d4c3a329;box-shadow:0 20px 65px #0005;backdrop-filter:blur(20px);}
+  #readout:before{content:"";position:absolute;left:-1px;top:-1px;width:40px;height:2px;background:var(--sand);}
+  .panel-top{display:flex;justify-content:space-between;align-items:center;font:8px var(--mono);letter-spacing:.1em;color:#a9a69c;}
+  .signal{display:inline-flex;gap:6px;align-items:center;color:#adbea0;}
+  .signal:before{content:"";height:4px;width:4px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor;}
+  #metric-label{margin-top:25px;font:9px var(--mono);letter-spacing:.14em;color:var(--sand);}
+  .primary-metric{display:flex;align-items:baseline;gap:9px;margin:3px 0 0;}
+  #load-value{font:300 65px/1.2 var(--display);letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:#eee5d5;}
+  #load-unit{font:12px var(--mono);color:var(--sand);}
+  #load-status{font:8px var(--mono);letter-spacing:.1em;color:#adbea0;margin:5px 0 18px;}
+  #readout[data-over="true"] #load-value,#readout[data-over="true"] #load-status{color:#e19a7e;}
+  #readout[data-over="true"]:before{background:#e19a7e;}
+  #load-chart{display:block;width:100%;height:53px;overflow:visible;}
+  .chart-caption{display:flex;justify-content:space-between;font:7px var(--mono);letter-spacing:.08em;color:#9c968b;margin-top:5px;}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px;padding-top:17px;border-top:1px solid #d4c3a322;}
+  .stats dt{font:8px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:#9c968b;}
+  .stats dd{margin:7px 0 0;font:17px var(--mono);color:#ded7c9;}
+  .stats dd small{font-size:9px;color:#a59e90;}
+  .panel-foot{display:flex;justify-content:space-between;padding-top:14px;border-top:1px solid #d4c3a322;font:8px var(--mono);color:#b4ad9f;}
+  #journey{left:42px;right:42px;bottom:33px;display:grid;grid-template-columns:220px 1fr 210px;gap:32px;align-items:center;}
+  .journey-title{font:9px var(--mono);letter-spacing:.12em;color:var(--sand);}
+  .journey-title small{display:block;font-size:8px;letter-spacing:.04em;color:#9c968b;margin-top:7px;}
+  .route-track{height:1px;background:#d4c3a333;position:relative;}
+  #route-fill{position:absolute;left:0;top:0;height:1px;width:0;background:var(--sand);}
+  #route-fill:after{content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;border-radius:50%;background:var(--sand);box-shadow:0 0 13px #d4c3a3;}
+  .route-labels{display:flex;justify-content:space-between;margin-top:11px;font:7px var(--mono);letter-spacing:.1em;color:#a9a397;}
+  .signature{text-align:right;font:8px/1.9 var(--mono);letter-spacing:.12em;color:#b8ae9e;}
+  .signature span{color:#8d887e;letter-spacing:.04em;}
+  @media(min-width:1500px){#readout{width:302px;padding:26px 28px;}#story{top:164px;}}
+  @media(max-width:1050px){#story{top:130px;}#story h1{font-size:36px;}#story p{max-width:235px;}#readout{width:225px;padding:18px;bottom:100px;}#load-value{font-size:52px;}#journey{grid-template-columns:180px 1fr;}.signature{display:none;}}
+  @media(max-width:680px){body:after{inset:7px;}#brand{left:22px;top:24px;}#brand .name{font-size:19px;}#brand .sub{font-size:7px;max-width:175px;}#modes{right:22px;top:23px;}#modes .lab{font-size:7px;}.seg button{font-size:8px;padding:8px;}#blind{max-width:190px;font-size:10px;}#story{left:22px;top:130px;}#story h1{font-size:34px;}#story p{display:none;}.eyebrow{font-size:7px;}#readout{right:22px;bottom:87px;width:190px;padding:15px;}#metric-label{margin-top:16px;}#load-value{font-size:46px;}.stats{margin-top:12px;gap:12px;padding-top:12px;}.stats dd{font-size:14px;}#load-chart{height:35px;}#load-status{margin-bottom:11px;}#journey{left:22px;right:22px;bottom:25px;grid-template-columns:130px 1fr;gap:15px;}.journey-title{font-size:7px;}.journey-title small{font-size:7px;}.route-labels{font-size:6px;}}
+  @media(max-height:650px) and (min-width:681px){#story{top:112px;}#story h1{font-size:32px;}#story p{display:none;}#readout{bottom:81px;padding:15px 20px;}#metric-label{margin-top:12px;}#load-value{font-size:42px;}#load-chart{height:30px;}.stats{margin-top:10px;padding-top:10px;}#legend{bottom:85px;}.panel-foot{padding-top:10px;}}
+
+
+  /* Compact instrumentation leaves the moving landscape unobstructed. */
+  .scrim{background:linear-gradient(180deg,#080a0c99,transparent 18%,transparent 82%,#080a0ca8);}
+  #legend .note,#legend .cap,#journey .signature,#journey .journey-title small{display:none;}
+  #legend{bottom:39px;left:42px;}
+  #journey{left:290px;grid-template-columns:150px 1fr;bottom:40px;}
+  #readout{width:218px;bottom:96px;padding:16px 19px;background:#101518b8;box-shadow:none;}
+  #metric-label{margin-top:14px;}#load-value{font-size:44px;}
+  #load-status{font-size:7px;margin:3px 0 12px;}
+  #load-chart{height:34px;}.chart-caption,.panel-foot{display:none;}
+  .stats{margin:12px 0 0;padding-top:12px;}.stats dd{font-size:15px;}
+  .panel-top{font-size:7px;letter-spacing:.02em;}
+  #blind{padding:9px;font-size:10px;}
+  @media(max-width:680px){#readout{right:22px;bottom:79px;width:155px;padding:12px;}#readout .panel-top{display:none;}#metric-label{margin-top:0;font-size:8px;}#load-value{font-size:36px;}#load-status{font-size:6px;}#load-chart{height:26px;}.stats{gap:6px;}.stats dt{font-size:6px;}.stats dd{font-size:12px;}#journey{left:22px;bottom:27px;grid-template-columns:110px 1fr;}}
 </style>
 
 <div id="stage"><canvas id="c"></canvas></div>
@@ -78,11 +152,11 @@
 
 <div class="hud" id="brand">
   <p class="name">SAHAYATRI</p>
-  <p class="sub">Prithvi Highway &middot; Trishuli valley section &middot; live corner instrument</p>
+  <p class="sub">Prithvi Highway &middot; Trishuli valley, Nepal</p>
 </div>
 
 <div class="hud act" id="modes">
-  <span class="lab">Instrument</span>
+  <span class="lab">Compare the instruments</span>
   <div class="seg" role="group" aria-label="Instrument mode">
     <button id="mGps" aria-pressed="false">Mandated GPS box</button>
     <button id="mSah" aria-pressed="true">Sahayatri</button>
@@ -94,8 +168,30 @@
   <span class="cap">Lateral load painted on the alignment</span>
   <div class="ramp"><div class="bar"></div></div>
   <div class="ends" style="width:180px"><span>0.0 g</span><span>0.4 g</span><span>0.6 g</span></div>
-  <p class="note">Terracotta marks every metre the bus crossed <b>0.40 g</b>, the rollover threshold UNECE R111 sets for a heavy passenger vehicle. Guardrail is drawn only where one exists.</p>
+  <p class="note">Terracotta marks every metre the bus crossed <b>0.40 g</b>, the reference threshold used in this simulation. The route and barrier coverage are illustrative.</p>
 </div>
+
+
+<aside class="hud" id="readout" aria-label="Simulated vehicle telemetry" data-over="false">
+  <div class="panel-top"><span>SY / CORNER INTELLIGENCE</span><span class="signal">SIMULATION</span></div>
+  <div id="metric-label">LATERAL LOAD</div>
+  <div class="primary-metric"><span id="load-value">0.00</span><span id="load-unit">g</span></div>
+  <div id="load-status">READING THE ALIGNMENT</div>
+  <svg id="load-chart" viewBox="0 0 270 54" preserveAspectRatio="none" role="img" aria-label="Recent simulated lateral load; dashed line is the 0.40 g reference">
+    <defs><linearGradient id="chart-fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d4c3a3" stop-opacity=".2"/><stop offset="1" stop-color="#d4c3a3" stop-opacity="0"/></linearGradient></defs>
+    <path d="M0 52H270 M0 35H270" stroke="#d4c3a3" stroke-opacity=".09" fill="none"/>
+    <path d="M0 20H270" stroke="#c4735a" stroke-opacity=".65" stroke-dasharray="3 5"/>
+    <path id="chart-area" fill="url(#chart-fade)"/><path id="chart-line" fill="none" stroke="#d4c3a3" stroke-width="1.4" vector-effect="non-scaling-stroke"/>
+  </svg>
+  <div class="chart-caption"><span id="chart-caption">LATERAL LOAD / RECENT HISTORY</span><span id="chart-reference">0.40 g REF</span></div>
+  <dl class="stats"><div><dt>Velocity</dt><dd><span id="speed-value">—</span> <small>km/h</small></dd></div><div><dt>Corner radius</dt><dd><span id="radius-value">—</span> <small>m</small></dd></div></dl>
+  <div class="panel-foot"><span id="fusion-value">INITIALISING</span><span id="events-value">0 FLAGGED</span></div>
+</aside>
+<footer class="hud" id="journey">
+  <div class="journey-title">01 / TRISHULI VALLEY<small>Prithvi Highway · illustrative route</small></div>
+  <div><div class="route-track"><div id="route-fill"></div></div><div class="route-labels"><span>ROUTE REPLAY</span><span id="route-position">00.0% TRAVERSED</span><span>LOOP</span></div></div>
+  <div class="signature">SAHAYATRI / सहयात्री<br><span>A companion for the road ahead.</span></div>
+</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -113,12 +209,14 @@
 
   var scene = new THREE.Scene();
   scene.background = new THREE.Color(COL.ground);
-  scene.fog = new THREE.Fog(COL.ground, 260, 1150);
+  scene.fog = new THREE.Fog(0x161e25, 340, 1600);
 
   var camera = new THREE.PerspectiveCamera(50, 1, 0.5, 4200);
   var renderer = new THREE.WebGLRenderer({canvas:document.getElementById("c"), antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.22;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -234,7 +332,7 @@
   }
 
   // ============================================================ terrain
-  var EXT=2600, SEG=300, HALF=EXT/2;
+  var EXT=2600, SEG=400, HALF=EXT/2;
   var tgeo=new THREE.PlaneBufferGeometry(EXT,EXT,SEG,SEG);
   tgeo.rotateX(-Math.PI/2);
   var pos=tgeo.attributes.position;
@@ -304,7 +402,7 @@
       h=THREE.MathUtils.lerp(h, roadY-0.2, shelf);
     }
     // river bed: flatten a channel at the bottom
-    var chan=1-THREE.MathUtils.smoothstep(T.ad,15,64);
+    var chan=1-THREE.MathUtils.smoothstep(T.ad,46,83);
     h=THREE.MathUtils.lerp(h, T.wy-3.2, chan);
 
     pos.setY(i,h);
@@ -326,24 +424,73 @@
   terrain.receiveShadow=true;
   scene.add(terrain);
 
-  // ---- the river ----
+  // The river surface faces upward and sits above a continuous, carved channel.
+  var riverUniforms={time:{value:0}};
   (function(){
-    var M=520, g=new THREE.BufferGeometry();
-    var v=new Float32Array((M+1)*2*3), idx=[];
-    for(i=0;i<=M;i++){
-      var ang=(i%M)/M*TAU, vr=valleyR(ang), wy=riverY(ang);
-      var w=17+Math.sin(ang*7)*5;
-      for(var s=0;s<2;s++){
-        var rr=vr+(s===0?-w:w), o=(i*2+s)*3;
-        v[o]=Math.cos(ang)*rr; v[o+1]=wy-1.2; v[o+2]=Math.sin(ang)*rr;
+    var M=1040, cross=12, geo=new THREE.BufferGeometry(), vertices=[], uv=[], indices=[];
+    for(var q=0;q<=M;q++){
+      var ang=q/M*TAU, vr=valleyR(ang), wy=riverY(ang);
+      var width=36+Math.sin(ang*7)*5;
+      for(var edge=0;edge<=cross;edge++){
+        var rr=vr+(edge/cross*2-1)*width;
+        vertices.push(Math.cos(ang)*rr,wy-.8,Math.sin(ang)*rr);
+        uv.push(q/M,edge/cross);
       }
-      if(i<M) idx.push(i*2,i*2+1,i*2+2, i*2+1,i*2+3,i*2+2);
+      // Counterclockwise from above: the original river faced into the riverbed.
+      if(q<M)for(var strip=0;strip<cross;strip++){
+        var base=q*(cross+1)+strip,next=base+cross+1;
+        indices.push(base,next,base+1,base+1,next,next+1);
+      }
     }
-    g.setAttribute("position",new THREE.BufferAttribute(v,3));
-    g.setIndex(idx); g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({
-      color:COL.water, roughness:0.16, metalness:0.55, flatShading:true
-    })));
+    geo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+    geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    var water=new THREE.ShaderMaterial({uniforms:riverUniforms,
+      vertexShader:`uniform float time; varying vec2 riverUV; varying float riverDepth; varying vec3 riverWorld;
+        void main(){
+          riverUV=uv;
+          float middle=sin(uv.y*3.14159265);
+          float phase=uv.x*753.98224-time*1.3;
+          vec3 displaced=position;
+          displaced.y+=middle*(.24*sin(phase+uv.y*8.0)+.11*sin(phase*2.0-uv.y*13.0-time*.6));
+          riverWorld=(modelMatrix*vec4(displaced,1.0)).xyz;
+          vec4 p=modelViewMatrix*vec4(displaced,1.0);riverDepth=-p.z;
+          gl_Position=projectionMatrix*p;
+        }`,
+      fragmentShader:`uniform float time;varying vec2 riverUV;varying float riverDepth;varying vec3 riverWorld;
+        void main(){
+          float v=riverUV.y;
+          float middle=sin(v*3.14159265);
+          // Fast centre current, slower banks; periodic waves close cleanly at the loop.
+          float phase=riverUV.x*753.98224-time*(.65+middle*.65);
+          float eddy=sin(riverUV.x*100.53096+v*19.0-time*.35)*.7;
+          float a=phase+v*8.0+eddy;
+          float b=phase*2.0-v*13.0-time*.6;
+          float c=phase*5.0+v*38.0+eddy*2.0;
+          float wave=sin(a)*.55+sin(b)*.28+sin(c)*.10;
+          float ang=riverUV.x*6.2831853;
+          vec3 tangent=vec3(-sin(ang),0.0,cos(ang));
+          vec3 across=vec3(cos(ang),0.0,sin(ang));
+          vec3 normal=normalize(vec3(0.0,1.0,0.0)-tangent*(cos(a)*.06+cos(b)*.055+cos(c)*.018)-across*cos(b)*.025);
+          vec3 view=normalize(cameraPosition-riverWorld);
+          vec3 light=normalize(vec3(-.5,.85,-.3));
+          float fresnel=pow(1.0-max(dot(view,normal),0.0),4.0);
+          float reflection=pow(max(dot(normal,normalize(light+view)),0.0),85.0);
+          float bank=pow(abs(v*2.0-1.0),7.0);
+          vec3 color=mix(vec3(.018,.105,.12),vec3(.09,.25,.23),bank*.65+wave*.16+.2);
+          color=mix(color,vec3(.28,.35,.37),fresnel*.65);
+          color+=vec3(.8,.72,.52)*reflection*.48;
+          float rapid=smoothstep(.65,.95,sin(riverUV.x*81.68141+eddy));
+          float streak=pow(max(0.0,sin(c+sin(v*51.0))),10.0);
+          float foam=streak*(bank*.36+rapid*middle*.19);
+          color=mix(color,vec3(.49,.59,.54),foam);
+          color=mix(color,vec3(.086,.118,.145),smoothstep(340.0,1600.0,riverDepth));
+          gl_FragColor=vec4(color,1.0);
+          #include <tonemapping_fragment>
+          #include <encodings_fragment>
+        }`
+    });
+    var river=new THREE.Mesh(geo,water);river.name="Trishuli water";scene.add(river);
   })();
 
   // ============================================================ carriageway
@@ -397,11 +544,33 @@
   })();
 
   // ---- ground trace: lateral load painted on the alignment ----
-  var traceGeo=ribbon(5.2,0.95,function(q){ return gColor(latg[q]); });
+  var traceGeo=ribbon(1.05,1.0,function(q){ return gColor(latg[q]); });
   var trace=new THREE.Mesh(traceGeo,new THREE.MeshBasicMaterial({
-    vertexColors:true, transparent:true, opacity:0.92, side:THREE.DoubleSide, depthWrite:false
+    vertexColors:true, transparent:true, opacity:0.85, side:THREE.DoubleSide, depthWrite:false
   }));
   trace.renderOrder=2; scene.add(trace); traceGeo.setDrawRange(0,0);
+
+  var alignment=new THREE.Mesh(ribbon(0.22,1.05,null),new THREE.MeshBasicMaterial({
+    color:COL.sand,transparent:true,opacity:0.30,depthWrite:false,side:THREE.DoubleSide
+  }));
+  scene.add(alignment);
+  var flow=new THREE.InstancedMesh(new THREE.SphereBufferGeometry(.46,6,4),
+    new THREE.MeshBasicMaterial({color:0xf0d9ac}),40);
+  flow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  flow.frustumCulled=false;
+  scene.add(flow);
+  var flowDummy=new THREE.Object3D();
+  // Fine lane markings give speed a scale without covering the asphalt.
+  var marks=[];
+  for(i=0;i<N;i+=9){
+    var end=(i+3)%N;
+    [-1,1].forEach(function(side){
+      var pa=sp[i].clone().addScaledVector(sside[i],side*6.6),pb=sp[end].clone().addScaledVector(sside[end],side*6.6);
+      pa.y+=.85;pb.y+=.85;marks.push(pa,pb);
+    });
+  }
+  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(marks),
+    new THREE.LineBasicMaterial({color:COL.sand,transparent:true,opacity:.38})));
 
   var LAT0=27.8412, LON0=84.4187;
 
@@ -649,6 +818,7 @@
   var busLabel=makeLabel(460,214);
   busLabel.sprite.scale.set(46,21.4,1);
   telem.add(busLabel.sprite);
+  busLabel.sprite.visible=false; // Telemetry now lives in the fixed instrument panel.
 
   var altLabel=makeLabel(280,64);
   altLabel.sprite.scale.set(26,5.9,1);
@@ -666,9 +836,9 @@
   var evGroup=new THREE.Group(); scene.add(evGroup);
   events.forEach(function(e){
     var P=sp[e.i], S=sside[e.i];
-    var mast=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,30,6),
+    var mast=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,8,6),
       new THREE.MeshBasicMaterial({color:COL.hot, transparent:true, opacity:0}));
-    mast.position.set(P.x-S.x*17, P.y+15, P.z-S.z*17);
+    mast.position.set(P.x-S.x*9, P.y+4, P.z-S.z*9);
     evGroup.add(mast);
     var L=makeLabel(420,150);
     drawLabel(L,[
@@ -679,6 +849,7 @@
     L.sprite.scale.set(42,15,1);
     L.sprite.position.set(P.x-S.x*17, P.y+34, P.z-S.z*17);
     L.sprite.material.opacity=0;
+    L.sprite.visible=false; // Corner geometry carries the warning without billboard text.
     evGroup.add(L.sprite);
     e.mast=mast; e.label=L.sprite; e.bw=42; e.bh=15;
   });
@@ -704,8 +875,9 @@
     elGps.setAttribute("aria-pressed",String(gps));
     elSah.setAttribute("aria-pressed",String(!gps));
     trace.visible=!gps;
+    flow.visible=!gps;
     evGroup.visible=!gps; aLat.visible=!gps; rollGauge.visible=!gps;
-    altLine.visible=!gps; altLabel.sprite.visible=!gps;
+    altLine.visible=false; altLabel.sprite.visible=false;
     elBlind.classList.toggle("on",gps);
     elLegend.style.opacity=gps?"0.16":"1";
   }
@@ -716,13 +888,46 @@
   // ============================================================ loop
   var TIME_SCALE=2.2;
   var s=0, bank=0, wheelSpin=0, phones=0, flagCount=0, labelTick=0;
-  var camPos=new THREE.Vector3(0,300,0), camAim=new THREE.Vector3();
+  var camPos=new THREE.Vector3(), camAim=new THREE.Vector3(), cameraReady=false;
+  var camHeading=new THREE.Vector3(), camRig=new THREE.Vector3(62,46,29), camRoll=0;
+  function cameraFloor(x,z){
+    var gx=THREE.MathUtils.clamp((x+HALF)/EXT*SEG,0,SEG-1.001);
+    var gz=THREE.MathUtils.clamp((z+HALF)/EXT*SEG,0,SEG-1.001);
+    var ix=Math.floor(gx),iz=Math.floor(gz),stride=SEG+1;
+    return Math.max(pos.getY(iz*stride+ix),pos.getY(iz*stride+ix+1),pos.getY((iz+1)*stride+ix),pos.getY((iz+1)*stride+ix+1));
+  }
   var clock=new THREE.Clock();
   var vTmp=new THREE.Vector3();
 
+  var panel=document.getElementById("readout"), history=[];
+  var ui={};
+  ["metric-label","load-value","load-unit","load-status","speed-value","radius-value","fusion-value","events-value","route-fill","route-position","chart-line","chart-area","chart-caption","chart-reference"].forEach(function(id){ui[id]=document.getElementById(id);});
+  function updatePanel(g,v,r,s){
+    var gps=MODE==="gps", over=g>0.40;
+    panel.dataset.over=String(!gps && over);
+    ui["metric-label"].textContent=gps?"GPS VELOCITY":"LATERAL LOAD";
+    ui["load-value"].textContent=gps?String(Math.round(v*3.6)):g.toFixed(2);
+    ui["load-unit"].textContent=gps?"km/h":"g";
+    ui["load-status"].textContent=gps?"LATERAL LOAD / NOT OBSERVED":over?"ABOVE THE 0.40 g REFERENCE":"BELOW THE 0.40 g REFERENCE";
+    ui["speed-value"].textContent=Math.round(v*3.6);
+    ui["radius-value"].textContent=gps?"—":r>900?"∞":Math.round(r);
+    ui["fusion-value"].textContent=gps?"POSITION + SPEED":Math.round(phones)+" PHONES / SIMULATED";
+    ui["events-value"].textContent=gps?"LOAD UNAVAILABLE":flagCount+" FLAGGED";
+    var progress=s/N*100;
+    ui["route-fill"].style.width=progress+"%";
+    ui["route-position"].textContent=progress.toFixed(1)+"% TRAVERSED";
+    history.push(g); if(history.length>90)history.shift();
+    var line=history.map(function(value,index){return (index?"L":"M")+(index*270/89).toFixed(1)+","+(52-Math.min(value,.65)*80).toFixed(1);}).join(" ");
+    ui["chart-line"].setAttribute("d",gps?"":line);
+    ui["chart-area"].setAttribute("d",gps?"":line+" L"+((history.length-1)*270/89).toFixed(1)+",54 L0,54 Z");
+    ui["chart-caption"].textContent=gps?"LATERAL LOAD / NOT OBSERVED":"LATERAL LOAD / RECENT HISTORY";
+    ui["chart-reference"].textContent=gps?"—":"0.40 g REF";
+  }
+
   function resize(){
     renderer.setSize(innerWidth,innerHeight,false);
-    camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+    camera.aspect=innerWidth/innerHeight;
+    camera.fov=camera.aspect<1?62:50; camera.updateProjectionMatrix();
   }
   addEventListener("resize",resize); resize();
 
@@ -749,13 +954,14 @@
     bus.position.copy(P).setY(P.y+0.55);
     var yaw=Math.atan2(T.x,T.z);
     bus.rotation.set(0,yaw,0);
-    var sideSign=Math.sign(S.x*T.z - S.z*T.x)||1;
+    var nextT=stan[(i0+5)%N];
+    var sideSign=Math.sign(T.x*nextT.z-T.z*nextT.x)||1;
     var targetBank=-g*0.30*sideSign;
     bank+=(targetBank-bank)*Math.min(1,dt*5);
     bus.rotateZ(bank);
 
     // tyres turn with distance covered
-    wheelSpin += (v*dt)/1.55;
+    wheelSpin += REDUCED?0:(v*dt*TIME_SCALE)/1.55;
     for(k=0;k<wheels.length;k++) wheels[k].rotation.x = -wheelSpin;
 
     // brake lamps respond to real deceleration
@@ -763,7 +969,7 @@
     for(k=0;k<brakePanels.length;k++) brakePanels[k].opacity=0.2+braking*0.78;
 
     // decorative strips flicker faintly, as they do
-    var flick=0.82+Math.sin(clock.elapsedTime*9.3)*0.05+Math.sin(clock.elapsedTime*23.7)*0.03;
+    var flick=REDUCED?.86:.86+Math.sin(clock.elapsedTime*2.1)*.025;
     for(k=0;k<stripMats.length;k++) stripMats[k].color.setRGB(0.91*flick,0.85*flick,0.71*flick);
 
     beam.position.copy(P).setY(P.y+3.4);
@@ -771,8 +977,10 @@
 
     // telemetry vectors from the roof
     var origin=P.clone().setY(P.y+7.6);
-    setArrow(aLat, origin, S.clone().multiplyScalar(-sideSign), g*34);
+    setArrow(aLat, origin, S.clone().multiplyScalar(sideSign), g*22);
+    aLat.visible=MODE!=="gps" && g>.08;
     setArrow(aLon, origin, T.clone().multiplyScalar(al>=0?1:-1), Math.abs(al)*34);
+    aLon.visible=false;
 
     // altitude line down to the river
     var ang=Math.atan2(P.z,P.x); if(ang<0) ang+=TAU;
@@ -788,13 +996,51 @@
     busLabel.sprite.position.copy(P).addScaledVector(S, -28).setY(P.y+21);
     altLabel.sprite.position.copy(P).setY((P.y+wy)/2);
 
-    // camera: three-quarter chase, set out over the void so the exposure is legible
-    var back=42+v*1.05, up=24+v*0.44, lateral=22;
-    var want=P.clone().addScaledVector(T,-back).addScaledVector(S,lateral).setY(P.y+up);
-    camPos.lerp(want,Math.min(1,dt*1.8));
-    camera.position.copy(camPos);
-    camAim.lerp(P.clone().addScaledVector(T,52).setY(P.y+6),Math.min(1,dt*2.3));
-    camera.lookAt(camAim);
+    // Anticipate the next bend rather than snapping to the bus's instantaneous heading.
+    var preview=stan[(i0+16)%N];
+    var heading=T.clone().lerp(preview,.32).normalize();
+    if(!cameraReady)camHeading.copy(heading);
+    camHeading.lerp(heading,1-Math.exp(-dt*2.3)).normalize();
+    var camSide=new THREE.Vector3().crossVectors(camHeading,UP).normalize();
+    var aheadLoad=latg[(i0+20)%N];
+    var turn=THREE.MathUtils.smoothstep(Math.max(g,aheadLoad),.18,.55);
+    // Two slow, continuous gorge reveals per circuit, easing back into intimate chase.
+    var reveal=REDUCED?0:Math.pow(.5+.5*Math.sin(s/N*TAU*2-.9),8);
+    var drift=REDUCED?0:Math.sin(s/N*TAU*3)*5;
+    var rigTarget=new THREE.Vector3(58+turn*9+reveal*16,40+turn*15+reveal*57,26+drift+reveal*12);
+    if(!cameraReady)camRig.copy(rigTarget);
+    camRig.lerp(rigTarget,1-Math.exp(-dt*1.4));
+    var want=P.clone().addScaledVector(camHeading,-camRig.x).addScaledVector(camSide,camRig.z).setY(P.y+camRig.y);
+    var aim=P.clone().addScaledVector(camHeading,14).addScaledVector(camSide,reveal*10).setY(P.y+5-reveal*18);
+    // Sample the sight line before easing: cliffs cannot silently swallow the shot.
+    var clearY=cameraFloor(want.x,want.z)+14;
+    for(var rayStep=2;rayStep<=8;rayStep++){
+      var mix=rayStep/8,rx=aim.x+(want.x-aim.x)*mix,rz=aim.z+(want.z-aim.z)*mix;
+      clearY=Math.max(clearY,aim.y+(cameraFloor(rx,rz)+6-aim.y)/mix);
+    }
+    want.y=Math.max(want.y,clearY);
+    if(!cameraReady){camPos.copy(want);camAim.copy(aim);cameraReady=true;}
+    camPos.lerp(want,1-Math.exp(-dt*4.2));
+    camAim.lerp(aim,1-Math.exp(-dt*5));
+    camPos.y=Math.max(camPos.y,cameraFloor(camPos.x,camPos.z)+12);
+    camera.position.copy(camPos);camera.lookAt(camAim);
+    camRoll+=((REDUCED?0:-sideSign*turn*.012)-camRoll)*(1-Math.exp(-dt*1.5));
+    camera.rotateZ(camRoll);
+    var fovTarget=(camera.aspect<1?62:49)+reveal*3-turn*1.5;
+    camera.fov+=(fovTarget-camera.fov)*(1-Math.exp(-dt*1.2));
+    camera.updateProjectionMatrix();
+
+    riverUniforms.time.value=REDUCED?0:clock.elapsedTime;
+
+    // Light travels along the sampled road, so it follows every hairpin exactly.
+    for(var fi=0;fi<40;fi++){
+      var phase=(fi/40+(REDUCED?0:clock.elapsedTime*.09))%1;
+      var sample=(s-20+phase*105+N)%N, fa=Math.floor(sample), fb=(fa+1)%N;
+      flowDummy.position.copy(sp[fa]).lerp(sp[fb],sample-fa);flowDummy.position.y+=1.3;
+      flowDummy.scale.setScalar(Math.sin(phase*Math.PI)*.8+.2);
+      flowDummy.updateMatrix();flow.setMatrixAt(fi,flowDummy.matrix);
+    }
+    flow.instanceMatrix.needsUpdate=true;
 
     // reveal the painted trace behind the bus
     traceGeo.setDrawRange(0,Math.floor(s)*6);
@@ -802,7 +1048,8 @@
     // corner markers
     events.forEach(function(e){
       var near=(s-e.i+N)%N;
-      var on=(near<360)?1:0;
+      var ahead=(e.i-s+N)%N;
+      var on=(near<45 || ahead<70)?1:0;
       e.mast.material.opacity += ((on?0.8:0)-e.mast.material.opacity)*Math.min(1,dt*3.2);
       e.label.material.opacity += ((on?0.95:0)-e.label.material.opacity)*Math.min(1,dt*3.2);
       if(!e.shown && near<5 && MODE==="sah"){ e.shown=true; flagCount++; }
@@ -818,6 +1065,7 @@
     labelTick+=dt;
     if(labelTick>0.125){
       labelTick=0;
+      updatePanel(g,v,r,s);
       var over=g>0.40;
       drawLabel(busLabel,[
         {t:"LATERAL LOAD", size:22, color:"#7C7468", weight:"600", track:2.4, lh:44},
@@ -846,3 +1094,5 @@
   frame();
 })();
 </script>
+
+</html>
