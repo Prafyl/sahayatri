@@ -51,7 +51,7 @@
 
   #modes{top:26px;right:30px;display:flex;flex-direction:column;align-items:flex-end;gap:9px;}
   #modes .lab{font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-weight:600;}
-  .seg{display:flex;border:1px solid var(--rule);background:rgba(20,19,24,.86);backdrop-filter:blur(7px);}
+  .seg{display:flex;border:1px solid var(--rule);background:rgba(20,19,24,.86);backdrop-filter:none;}
   .seg button{
     font-family:var(--ui);font-size:11.5px;font-weight:500;letter-spacing:.08em;
     padding:9px 17px;background:none;border:0;color:var(--muted);cursor:pointer;
@@ -98,7 +98,7 @@
   #legend .cap{font:8px/1.7 var(--mono);letter-spacing:.12em;}
   #legend .note{font-size:10px;line-height:1.7;margin:4px 0 0;color:#aaa397;}
   #legend .bar{height:2px;}
-  #readout{right:42px;bottom:105px;width:274px;padding:22px 24px 20px;background:linear-gradient(135deg,rgba(24,27,28,.95),rgba(10,13,15,.93));border:1px solid #d4c3a329;box-shadow:0 20px 65px #0005;backdrop-filter:blur(20px);}
+  #readout{right:42px;bottom:105px;width:274px;padding:22px 24px 20px;background:linear-gradient(135deg,rgba(24,27,28,.95),rgba(10,13,15,.93));border:1px solid #d4c3a329;box-shadow:0 20px 65px #0005;backdrop-filter:none;}
   #readout:before{content:"";position:absolute;left:-1px;top:-1px;width:40px;height:2px;background:var(--sand);}
   .panel-top{display:flex;justify-content:space-between;align-items:center;font:8px var(--mono);letter-spacing:.1em;color:#a9a69c;}
   .signal{display:inline-flex;gap:6px;align-items:center;color:#adbea0;}
@@ -201,7 +201,7 @@
   var TAU = Math.PI*2;
 
   var COL = {
-    ground:0x0B0B0C, rockLow:0x24222B, rockMid:0x35313D, rockHi:0x4A4453,
+    ground:0x0B0B0C, rockLow:0x202D30, rockMid:0x3C4947, rockHi:0x66695E,
     scree:0x5C554A, terrace:0x3E4139, snow:0xD4C3A3, water:0x1B2430,
     road:0x131217, kerb:0x2E2A34, rail:0x6E6659,
     sand:0xD4C3A3, cream:0xE2DCD0, hot:0xC4735A, safe:0x8A9A7B, dim:0x7C7468
@@ -212,13 +212,15 @@
   scene.fog = new THREE.Fog(0x161e25, 340, 1600);
 
   var camera = new THREE.PerspectiveCamera(50, 1, 0.5, 4200);
-  var renderer = new THREE.WebGLRenderer({canvas:document.getElementById("c"), antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  var renderer = new THREE.WebGLRenderer({canvas:document.getElementById("c"), antialias:true, powerPreference:"default", alpha:false, stencil:false});
+  var renderScale=1.25;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.needsUpdate=true;
 
   // ============================================================ noise
   function hash(x,y){ var n=Math.sin(x*127.1+y*311.7)*43758.5453123; return n-Math.floor(n); }
@@ -413,13 +415,16 @@
                  .lerp(cHi,  THREE.MathUtils.clamp((h-320)/300,0,1));
     if(T.terr>0.12) tc.lerp(cTer, T.terr*0.62);
     if(adr<58 && adr>9) tc.lerp(cScree, (1-adr/58)*0.45);
-    tc.lerp(cSnow, alt*alt*0.9);
+    tc.lerp(cSnow, alt*alt*0.20);
+    // Sedimentary bands give the gorge scale without a texture download.
+    var strata=.94+.045*Math.sin(h*.19+fbm(x*.006,z*.006)*8);
+    tc.multiplyScalar(strata);
     tcol[i*3]=tc.r; tcol[i*3+1]=tc.g; tcol[i*3+2]=tc.b;
   }
   tgeo.setAttribute("color", new THREE.BufferAttribute(tcol,3));
   tgeo.computeVertexNormals();
   var terrain=new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({
-    vertexColors:true, flatShading:true, roughness:0.98, metalness:0
+    vertexColors:true, flatShading:false, roughness:0.98, metalness:0
   }));
   terrain.receiveShadow=true;
   scene.add(terrain);
@@ -491,6 +496,19 @@
         }`
     });
     var river=new THREE.Mesh(geo,water);river.name="Trishuli water";scene.add(river);
+    // Partly submerged rocks make the flowing surface read at a human scale.
+    var stoneGeo=new THREE.DodecahedronBufferGeometry(1,0);
+    var stoneMat=new THREE.MeshStandardMaterial({color:0x465754,roughness:.82,flatShading:true});
+    for(var rockIndex=0;rockIndex<64;rockIndex++){
+      var ra=rockIndex/64*TAU, side=rockIndex%2?1:-1;
+      var radius=valleyR(ra)+side*(26+hash(rockIndex,8)*5);
+      var rock=new THREE.Mesh(stoneGeo,stoneMat);
+      rock.position.set(Math.cos(ra)*radius,riverY(ra)-1.5,Math.sin(ra)*radius);
+      var size=1.4+hash(rockIndex,3)*2.5;
+      rock.scale.set(size,size*.65,size*1.6);
+      rock.rotation.set(hash(rockIndex,1),ra,hash(rockIndex,5));
+      scene.add(rock);
+    }
   })();
 
   // ============================================================ carriageway
@@ -855,15 +873,34 @@
   });
 
   // ============================================================ lighting
-  scene.add(new THREE.HemisphereLight(0x50495E, 0x0B0B0C, 0.78));
-  var sun=new THREE.DirectionalLight(0xE8D6B4, 1.15);
-  sun.position.set(-620,760,-420);
-  sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+  scene.add(new THREE.HemisphereLight(0x93ADB7, 0x202923, 0.62));
+  var sun=new THREE.DirectionalLight(0xFFE0AA, 1.65);
+  sun.position.set(-620,480,-420);
+  sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
   var sc=sun.shadow.camera;
   sc.left=-900; sc.right=900; sc.top=900; sc.bottom=-900; sc.near=180; sc.far=2200;
   scene.add(sun);
-  var rimL=new THREE.DirectionalLight(0xC4735A, 0.34);
+  var rimL=new THREE.DirectionalLight(0x90BDCF, 0.48);
   rimL.position.set(520,190,600); scene.add(rimL);
+
+  // Guardrails and river stones share geometry: submit each group in one GPU draw.
+  var staticBatches=new Map();
+  scene.children.forEach(function(object){
+    if(!object.isMesh || object.isInstancedMesh || object.material.transparent || object===terrain)return;
+    var key=object.geometry.uuid+"/"+object.material.uuid;
+    if(!staticBatches.has(key))staticBatches.set(key,[]);
+    staticBatches.get(key).push(object);
+  });
+  staticBatches.forEach(function(objects){
+    if(objects.length<2)return;
+    var batch=new THREE.InstancedMesh(objects[0].geometry,objects[0].material,objects.length);
+    batch.castShadow=objects[0].castShadow;batch.receiveShadow=objects[0].receiveShadow;
+    objects.forEach(function(object,index){object.updateMatrix();batch.setMatrixAt(index,object.matrix);scene.remove(object);});
+    batch.instanceMatrix.needsUpdate=true;scene.add(batch);
+  });
+  scene.children.forEach(function(object){
+    if(object.isMesh && object!==flow){object.updateMatrix();object.matrixAutoUpdate=false;}
+  });
 
   // ============================================================ mode
   var MODE="sah";
@@ -880,13 +917,24 @@
     altLine.visible=false; altLabel.sprite.visible=false;
     elBlind.classList.toggle("on",gps);
     elLegend.style.opacity=gps?"0.16":"1";
+    if(REDUCED && cameraReady){labelTick=.126;frame();}
   }
   elGps.addEventListener("click",function(){ setMode("gps"); });
   elSah.addEventListener("click",function(){ setMode("sah"); });
   setMode("sah");
 
   // ============================================================ loop
-  var TIME_SCALE=2.2;
+  var TIME_SCALE=2.2, shotTime=0, playbackRate=TIME_SCALE;
+  // One uninterrupted establishing shot: gorge, approach, descent, close pursuit.
+  var openingPath=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(145,185,75),new THREE.Vector3(112,135,95),
+    new THREE.Vector3(79,70,51),new THREE.Vector3(58,42,26)
+  ]);
+  document.getElementById("c").title="Double-click to replay the opening";
+  document.getElementById("c").addEventListener("dblclick",function(){
+    shotTime=0;s=0;cameraReady=false;camRoll=0;history.length=0;
+    flagCount=0;events.forEach(function(e){e.shown=false;e.mast.material.opacity=0;});
+  });
   var s=0, bank=0, wheelSpin=0, phones=0, flagCount=0, labelTick=0;
   var camPos=new THREE.Vector3(), camAim=new THREE.Vector3(), cameraReady=false;
   var camHeading=new THREE.Vector3(), camRig=new THREE.Vector3(62,46,29), camRoll=0;
@@ -897,6 +945,13 @@
     return Math.max(pos.getY(iz*stride+ix),pos.getY(iz*stride+ix+1),pos.getY((iz+1)*stride+ix),pos.getY((iz+1)*stride+ix+1));
   }
   var clock=new THREE.Clock();
+  var frameRequest=0,lastFrameTime=null,frameDebt=0,shadowDebt=0,slowFrames=0;
+  var pageHidden=false;
+  document.addEventListener("visibilitychange",function(){
+    pageHidden=document.hidden;
+    if(pageHidden){cancelAnimationFrame(frameRequest);frameRequest=0;}
+    else {lastFrameTime=null;frameDebt=0;clock.getDelta();frameRequest=requestAnimationFrame(frame);}
+  });
   var vTmp=new THREE.Vector3();
 
   var panel=document.getElementById("readout"), history=[];
@@ -925,19 +980,39 @@
   }
 
   function resize(){
+    // Bound the drawing buffer even on Retina / 4K displays.
+    renderer.setPixelRatio(Math.min(devicePixelRatio,renderScale,Math.sqrt(2000000/(innerWidth*innerHeight))));
     renderer.setSize(innerWidth,innerHeight,false);
     camera.aspect=innerWidth/innerHeight;
     camera.fov=camera.aspect<1?62:50; camera.updateProjectionMatrix();
   }
-  addEventListener("resize",resize); resize();
+  addEventListener("resize",function(){resize();if(REDUCED)frame();}); resize();
 
-  function frame(){
-    requestAnimationFrame(frame);
+  function frame(timestamp){
+    if(pageHidden)return;
+    frameRequest=requestAnimationFrame(frame);
+    // A 120 Hz screen must not double the simulation and draw-call workload.
+    if(typeof timestamp==="number"){
+      if(lastFrameTime===null){lastFrameTime=timestamp;}
+      else {
+        var elapsed=timestamp-lastFrameTime;lastFrameTime=timestamp;frameDebt+=elapsed;
+        if(frameDebt<1000/60-.3)return;
+        frameDebt=Math.max(0,frameDebt-1000/60);
+        if(frameDebt>1000/60)frameDebt%=1000/60;
+        slowFrames=elapsed>24?slowFrames+1:Math.max(0,slowFrames-1);
+        if(slowFrames>90 && renderScale>.75){renderScale=Math.max(.75,renderScale-.15);slowFrames=0;resize();}
+      }
+    }
     var dt=Math.min(clock.getDelta(),0.05);
+    shadowDebt+=dt;
+    if(shadowDebt>=1/20){renderer.shadowMap.needsUpdate=true;shadowDebt=0;}
+    if(!REDUCED)shotTime+=dt;
+    var opening=REDUCED?1:THREE.MathUtils.smootherstep(shotTime,0,14);
+    playbackRate=REDUCED?0:THREE.MathUtils.lerp(.65,TIME_SCALE,THREE.MathUtils.smootherstep(shotTime,3,12));
     if(!REDUCED){
       var qi=Math.floor(s)%N;
       var dsStep=Math.max(0.4, sp[qi].distanceTo(sp[(qi+1)%N]));
-      s += dt * (spd[qi]/dsStep) * TIME_SCALE;
+      s += dt * (spd[qi]/dsStep) * playbackRate;
     }
     if(s>=N){ s-=N; flagCount=0; events.forEach(function(e){ e.shown=false; }); }
 
@@ -961,7 +1036,7 @@
     bus.rotateZ(bank);
 
     // tyres turn with distance covered
-    wheelSpin += REDUCED?0:(v*dt*TIME_SCALE)/1.55;
+    wheelSpin += REDUCED?0:(v*dt*playbackRate)/1.55;
     for(k=0;k<wheels.length;k++) wheels[k].rotation.x = -wheelSpin;
 
     // brake lamps respond to real deceleration
@@ -982,19 +1057,14 @@
     setArrow(aLon, origin, T.clone().multiplyScalar(al>=0?1:-1), Math.abs(al)*34);
     aLon.visible=false;
 
-    // altitude line down to the river
-    var ang=Math.atan2(P.z,P.x); if(ang<0) ang+=TAU;
-    var wy=riverY(ang);
-    altLine.geometry.setFromPoints([P.clone().setY(P.y+1), P.clone().setY(wy)]);
-    altLine.computeLineDistances();
-
+    var ang=Math.atan2(P.z,P.x);if(ang<0)ang+=TAU;
     // roll gauge above the roof, billboarded
     rollGauge.position.copy(P).setY(P.y+13.5);
     rollGauge.quaternion.copy(camera.quaternion);
     rollGauge.userData.needle.rotation.z = -bank*3.4;
 
     busLabel.sprite.position.copy(P).addScaledVector(S, -28).setY(P.y+21);
-    altLabel.sprite.position.copy(P).setY((P.y+wy)/2);
+
 
     // Anticipate the next bend rather than snapping to the bus's instantaneous heading.
     var preview=stan[(i0+16)%N];
@@ -1005,13 +1075,17 @@
     var aheadLoad=latg[(i0+20)%N];
     var turn=THREE.MathUtils.smoothstep(Math.max(g,aheadLoad),.18,.55);
     // Two slow, continuous gorge reveals per circuit, easing back into intimate chase.
-    var reveal=REDUCED?0:Math.pow(.5+.5*Math.sin(s/N*TAU*2-.9),8);
-    var drift=REDUCED?0:Math.sin(s/N*TAU*3)*5;
-    var rigTarget=new THREE.Vector3(58+turn*9+reveal*16,40+turn*15+reveal*57,26+drift+reveal*12);
+    var reveal=REDUCED?0:Math.pow(.5+.5*Math.sin(s/N*TAU*2-.9),12)*(1-turn*.8);
+    var drift=REDUCED?0:Math.sin(s/N*TAU*2)*3;
+    var rigTarget=new THREE.Vector3(62+reveal*12,44+reveal*45,27+drift+reveal*9);
+    if(opening<1){
+      var openingRig=openingPath.getPoint(opening);
+      rigTarget.lerp(openingRig,1-THREE.MathUtils.smootherstep(shotTime,11,14));
+    }
     if(!cameraReady)camRig.copy(rigTarget);
-    camRig.lerp(rigTarget,1-Math.exp(-dt*1.4));
+    camRig.lerp(rigTarget,1-Math.exp(-dt*.85));
     var want=P.clone().addScaledVector(camHeading,-camRig.x).addScaledVector(camSide,camRig.z).setY(P.y+camRig.y);
-    var aim=P.clone().addScaledVector(camHeading,14).addScaledVector(camSide,reveal*10).setY(P.y+5-reveal*18);
+    var aim=P.clone().addScaledVector(camHeading,14*opening).addScaledVector(camSide,reveal*10+(1-opening)*23).setY(P.y+5-reveal*18-(1-opening)*32);
     // Sample the sight line before easing: cliffs cannot silently swallow the shot.
     var clearY=cameraFloor(want.x,want.z)+14;
     for(var rayStep=2;rayStep<=8;rayStep++){
@@ -1024,12 +1098,16 @@
     camAim.lerp(aim,1-Math.exp(-dt*5));
     camPos.y=Math.max(camPos.y,cameraFloor(camPos.x,camPos.z)+12);
     camera.position.copy(camPos);camera.lookAt(camAim);
-    camRoll+=((REDUCED?0:-sideSign*turn*.012)-camRoll)*(1-Math.exp(-dt*1.5));
+    camRoll+=(0-camRoll)*(1-Math.exp(-dt*1.5));
     camera.rotateZ(camRoll);
-    var fovTarget=(camera.aspect<1?62:49)+reveal*3-turn*1.5;
+    var fovTarget=(camera.aspect<1?62:49)+(1-opening)*5;
     camera.fov+=(fovTarget-camera.fov)*(1-Math.exp(-dt*1.2));
-    camera.updateProjectionMatrix();
+    if(Math.abs(fovTarget-camera.fov)>.001)camera.updateProjectionMatrix();
 
+    // Reveal the instrument after the landscape has established itself.
+    var hudReveal=REDUCED?1:THREE.MathUtils.smoothstep(shotTime,5,9);
+    panel.style.opacity=String(hudReveal);
+    panel.style.transform="translateY("+((1-hudReveal)*12)+"px)";
     riverUniforms.time.value=REDUCED?0:clock.elapsedTime;
 
     // Light travels along the sampled road, so it follows every hairpin exactly.
@@ -1055,41 +1133,17 @@
       if(!e.shown && near<5 && MODE==="sah"){ e.shown=true; flagCount++; }
     });
 
-    holdSize(busLabel.sprite, 46, 21.4, 108);
-    holdSize(altLabel.sprite, 26, 5.9, 108);
-    for(k=0;k<events.length;k++) holdSize(events[k].label, events[k].bw, events[k].bh, 140);
+
 
     phones += (38-phones)*Math.min(1,dt*0.5);
 
-    // the readout plate is redrawn at 8 Hz, not every frame
+    // Only the visible DOM instrument updates, at 8 Hz.
     labelTick+=dt;
-    if(labelTick>0.125){
-      labelTick=0;
-      updatePanel(g,v,r,s);
-      var over=g>0.40;
-      drawLabel(busLabel,[
-        {t:"LATERAL LOAD", size:22, color:"#7C7468", weight:"600", track:2.4, lh:44},
-        {t:g.toFixed(2)+" g", size:54, color:over?"#C4735A":"#D4C3A3", mono:true, weight:"600", lh:52},
-        {t:Math.round(v*3.6)+" km/h   R "+(r>900?"∞":Math.round(r)+" m"), size:24, color:"#E2DCD0", mono:true, lh:34},
-        {t:Math.round(phones)+" phones fused   "+flagCount+" flagged", size:21, color:"#7C7468", lh:30}
-      ],{border:over?"rgba(196,115,90,0.7)":"rgba(53,48,60,0.95)"});
-      drawLabel(altLabel,[
-        {t:Math.round((P.y-wy)*0.85)+" m to the water", size:22, color:"#B0A697", mono:true, lh:32}
-      ],{plate:false});
-    }
-    if(MODE==="gps"){
-      // in GPS mode the plate carries only what such a box can actually report
-      if(labelTick===0){
-        drawLabel(busLabel,[
-          {t:"GPS TELEMETRY", size:22, color:"#7C7468", weight:"600", track:2.4, lh:44},
-          {t:Math.round(v*3.6)+" km/h", size:54, color:"#D4C3A3", mono:true, weight:"600", lh:52},
-          {t:(LAT0+Math.sin(ang)*0.021).toFixed(4)+" N", size:24, color:"#E2DCD0", mono:true, lh:32},
-          {t:(LON0+Math.cos(ang)*0.026).toFixed(4)+" E", size:24, color:"#E2DCD0", mono:true, lh:30}
-        ]);
-      }
-    }
+    if(REDUCED || labelTick>.125){labelTick=0;updatePanel(g,v,r,s);}
 
     renderer.render(scene,camera);
+    if(REDUCED){cancelAnimationFrame(frameRequest);frameRequest=0;}
+
   }
   frame();
 })();
