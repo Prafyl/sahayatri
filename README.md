@@ -68,15 +68,45 @@ consensus filter switches on the moment a second passenger boards.
 river on the valley floor, carriageway benched roughly 180 m above the water, side gullies
 cut into the hillside that the hairpins wrap around. It needs no build step and no server.
 
-Lateral load is painted onto the alignment as the bus passes, green through sand to
-terracotta. Corner markers drop where 0.40 g is crossed, carrying radius, speed and the
-note that no barrier exists there. Guardrail renders only where one actually exists, so
-the flagged hairpins are visibly bare over the drop.
+The hillside is generated rather than modelled. Terrain colour is chosen from the real
+surface normal, so bare rock appears where the ground is too steep to hold soil and cover
+appears where it is not; the cut and fill either side of the carriageway carry their own
+rubble noise so the drop does not read as a smooth ramp. About 35,000 trees, shrubs and
+tufts of ground cover are placed against the finished surface — never in the channel, never
+on the carriageway — with species following altitude the way the middle hills do: broadleaf
+low where the valley holds water, chir pine up the slopes, scrub and cover on the ground too
+steep for either. The river is a shader whose wave phases are integer multiples of the loop,
+so the surface closes with no seam, and two drifting mist bands sit in the gorge below.
+
+There are no cast shadows anywhere. Form comes from slope shading, aerial haze and the
+vegetation itself, which costs nothing per frame and avoids the hard shadow edges a single
+directional light throws across terrain this steep. Sky fill carries most of the light and
+the hemisphere's ground term bounces green back up off the hillside, so nothing crushes to
+black; the sun is a shaping light rather than the only one.
+
+The surface is smooth-shaded over a jittered lattice. A regular grid split the same way in
+every cell shows that diagonal as corduroy streaking once the facets are gone, so each
+interior vertex is displaced by up to two thirds of a cell before the heights are sampled.
+Colour and bump detail come from canvas textures generated at load, each blob stamped nine
+times so the tile wraps seamlessly; three.js drives every map on a material from a single uv
+transform, so the two share a repeat and differ in what is drawn inside them. Loose grit sits
+along the carriageway edges where it actually collects.
+
+Vegetation is split into angular sectors and culled by hand against a world-space sphere per
+sector. That matters: this three.js build tests an `InstancedMesh` against its *geometry*
+bounding sphere sitting at the world origin, which covers none of its instances, so a single
+mesh per species would submit all 35,000 plants on every frame. Sectored, a typical frame
+draws about 1.0M triangles instead of 1.6M.
+
+Corner markers drop where 0.40 g is crossed, carrying radius, speed and the note that no
+barrier exists there. Guardrail renders only where one actually exists, so the flagged
+hairpins are visibly bare over the drop. The readout plate tracking the bus carries live
+lateral load, speed, corner radius, phones fused and the running flag count.
 
 The toggle at top right switches between **Sahayatri** and **Mandated GPS box**. In GPS mode
-the painted load, the corner flags and the lateral acceleration vector all disappear, because
-a GPS unit cannot measure any of them. The longitudinal vector stays, because a GPS unit
-genuinely can differentiate speed.
+the corner flags and the lateral acceleration vector disappear, because a GPS unit cannot
+measure either, and the plate falls back to speed and a position fix. The longitudinal
+vector stays, because a GPS unit genuinely can differentiate speed.
 
 The corner model is honest about what drivers do: corner speed is chosen from grip and
 comfort at about 0.55 g, not from the 0.40 g at which a loaded high-centre-of-gravity bus

@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sahayatri Corner Instrument</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,8 +30,8 @@
   .scrim{
     position:fixed;inset:0;pointer-events:none;
     background:
-      radial-gradient(125% 95% at 50% 46%,rgba(11,11,12,0) 40%,rgba(11,11,12,.68) 100%),
-      linear-gradient(to bottom,rgba(11,11,12,.8) 0%,rgba(11,11,12,0) 20%,rgba(11,11,12,0) 74%,rgba(11,11,12,.82) 100%);
+      radial-gradient(135% 105% at 50% 44%,rgba(11,11,12,0) 48%,rgba(14,12,10,.40) 100%),
+      linear-gradient(to bottom,rgba(11,11,12,.52) 0%,rgba(11,11,12,0) 17%,rgba(11,11,12,0) 79%,rgba(11,11,12,.56) 100%);
   }
   .hud{position:fixed;pointer-events:none;}
   .hud.act{pointer-events:auto;}
@@ -91,10 +93,8 @@
 </div>
 
 <div class="hud" id="legend">
-  <span class="cap">Lateral load painted on the alignment</span>
-  <div class="ramp"><div class="bar"></div></div>
-  <div class="ends" style="width:180px"><span>0.0 g</span><span>0.4 g</span><span>0.6 g</span></div>
-  <p class="note">Terracotta marks every metre the bus crossed <b>0.40 g</b>, the rollover threshold UNECE R111 sets for a heavy passenger vehicle. Guardrail is drawn only where one exists.</p>
+  <span class="cap">Corner flags</span>
+  <p class="note">A flag drops at every corner the bus crossed <b>0.40 g</b>, the rollover threshold UNECE R111 sets for a heavy passenger vehicle. Guardrail is drawn only where one exists.</p>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -105,22 +105,95 @@
   var TAU = Math.PI*2;
 
   var COL = {
-    ground:0x0B0B0C, rockLow:0x24222B, rockMid:0x35313D, rockHi:0x4A4453,
-    scree:0x5C554A, terrace:0x3E4139, snow:0xD4C3A3, water:0x1B2430,
+    ground:0x0B0B0C, rockLow:0x3B3833, rockMid:0x534E46, rockHi:0x6B6355,
+    scree:0x7C7565, terrace:0x5E7442, snow:0xD4C3A3, water:0x18242B,
     road:0x131217, kerb:0x2E2A34, rail:0x6E6659,
-    sand:0xD4C3A3, cream:0xE2DCD0, hot:0xC4735A, safe:0x8A9A7B, dim:0x7C7468
+    sand:0xD4C3A3, cream:0xE2DCD0, hot:0xC4735A, safe:0x8A9A7B, dim:0x7C7468,
+    // hillside cover: conifer really is this dark once albedo is read as albedo
+    pine:0x2F4430, pineLit:0x466A3C, broad:0x4A6B2E, scrub:0x5C7440,
+    tuft:0x5E7A40, terraceLit:0x76944A,
+    haze:0x1B242B, dusk:0x0A0D11
   };
 
-  var scene = new THREE.Scene();
-  scene.background = new THREE.Color(COL.ground);
-  scene.fog = new THREE.Fog(COL.ground, 260, 1150);
+  // A low dawn sun off the far shoulder of the gorge: warm on the rims, cold in the cut.
+  var SUN = new THREE.Vector3(-780, 392, -520), SUN_N = SUN.clone().normalize();
 
-  var camera = new THREE.PerspectiveCamera(50, 1, 0.5, 4200);
-  var renderer = new THREE.WebGLRenderer({canvas:document.getElementById("c"), antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(COL.haze);
+  scene.fog = new THREE.Fog(COL.haze, 480, 1700);
+
+  var camera = new THREE.PerspectiveCamera(50, 1, 0.5, 8000);
+  var renderer = new THREE.WebGLRenderer({canvas:document.getElementById("c"), antialias:true, stencil:false});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = false;   // no cast shadows anywhere: form comes from
+                                        // slope shading, aerial haze and vegetation instead
+
+  // ---- sky: a gradient dome carrying its own ridgelines, so distance costs nothing ----
+  (function(){
+    var sky=new THREE.Mesh(new THREE.SphereBufferGeometry(3400,40,20), new THREE.ShaderMaterial({
+      side:THREE.BackSide, depthWrite:false, fog:false,
+      uniforms:{ sunDir:{value:SUN_N} },
+      vertexShader:"varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+      fragmentShader:[
+        "uniform vec3 sunDir; varying vec3 vW;",
+        "void main(){",
+        "  vec3 d=normalize(vW);",
+        "  vec3 zenith=vec3(0.031,0.041,0.055), horizon=vec3(0.115,0.140,0.161);",
+        "  vec3 col=mix(horizon,zenith,smoothstep(0.0,0.62,d.y));",
+        "  float sd=max(dot(d,sunDir),0.0);",
+        // the sun sits behind the ridge, so it reads as a bloom rather than a disc
+        "  col+=vec3(0.95,0.72,0.46)*pow(sd,3.0)*0.085;",
+        "  col+=vec3(1.00,0.83,0.60)*pow(sd,26.0)*0.34;",
+        "  float az=atan(d.z,d.x);",
+        // two silhouette ranges: the far one hazed toward the horizon, the near one dark
+        "  float far=0.052+0.030*sin(az*2.1+0.7)+0.017*sin(az*5.3-1.2)+0.008*sin(az*11.7+2.4);",
+        "  float near=0.098+0.041*sin(az*1.6-0.4)+0.022*sin(az*4.1+1.9)+0.010*sin(az*9.3-0.8);",
+        "  col=mix(col,vec3(0.098,0.118,0.136),smoothstep(far+0.003,far-0.003,d.y));",
+        "  col=mix(col,vec3(0.055,0.068,0.082),smoothstep(near+0.003,near-0.003,d.y));",
+        "  gl_FragColor=vec4(col,1.0);",
+        "  #include <tonemapping_fragment>",
+        "  #include <encodings_fragment>",
+        "}"
+      ].join("\n")
+    }));
+    sky.renderOrder=-1; sky.frustumCulled=false; scene.add(sky);
+  })();
+
+  var maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  // ---- tiling canvas textures ----
+  // Each blob is stamped nine times, once per neighbouring tile, so the pattern wraps with
+  // no seam. Cheaper and smaller than fetching an image, and it mipmaps like any texture.
+  function makeTex(size, base, blobs, speck){
+    var cv=document.createElement("canvas"); cv.width=cv.height=size;
+    var g=cv.getContext("2d");
+    g.fillStyle=base; g.fillRect(0,0,size,size);
+    for(var b=0;b<blobs.n;b++){
+      var bx=Math.random()*size, by=Math.random()*size,
+          br=blobs.min+Math.random()*(blobs.max-blobs.min);
+      for(var ox=-1;ox<=1;ox++) for(var oy=-1;oy<=1;oy++){
+        var cx=bx+ox*size, cy=by+oy*size;
+        var gr=g.createRadialGradient(cx,cy,0,cx,cy,br);
+        gr.addColorStop(0,blobs.color); gr.addColorStop(1,"rgba(128,128,128,0)");
+        g.fillStyle=gr; g.beginPath(); g.arc(cx,cy,br,0,Math.PI*2); g.fill();
+      }
+    }
+    if(speck){
+      var im=g.getImageData(0,0,size,size), d=im.data;
+      for(var q=0;q<d.length;q+=4){
+        var n=(Math.random()-0.5)*speck;
+        d[q]+=n; d[q+1]+=n; d[q+2]+=n;
+      }
+      g.putImageData(im,0,0);
+    }
+    var t=new THREE.CanvasTexture(cv);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=maxAniso;
+    return t;
+  }
 
   // ============================================================ noise
   function hash(x,y){ var n=Math.sin(x*127.1+y*311.7)*43758.5453123; return n-Math.floor(n); }
@@ -226,22 +299,32 @@
     along[i] = ((spd[(i+1)%N]-spd[i]) * spd[i] / Math.max(ds,0.01)) / 9.81;
   }
 
-  function gColor(g,out){
-    out = out || new THREE.Color();
-    if(g<0.22) out.setHex(COL.safe).lerp(new THREE.Color(COL.sand), g/0.22);
-    else out.setHex(COL.sand).lerp(new THREE.Color(COL.hot), THREE.MathUtils.clamp((g-0.22)/0.24,0,1));
-    return out;
-  }
-
   // ============================================================ terrain
-  var EXT=2600, SEG=300, HALF=EXT/2;
+  var EXT=2600, SEG=380, HALF=EXT/2, RIVER_W=34;
   var tgeo=new THREE.PlaneBufferGeometry(EXT,EXT,SEG,SEG);
   tgeo.rotateX(-Math.PI/2);
   var pos=tgeo.attributes.position;
+  // A uniform grid split the same way in every cell shows that diagonal as corduroy
+  // streaks once the surface is smooth-shaded. Jittering under a cell breaks the alignment.
+  (function(){
+    var cell=EXT/SEG;
+    for(var q=0;q<pos.count;q++){
+      var jx=pos.getX(q), jz=pos.getZ(q);
+      if(Math.abs(jx)<HALF-0.5 && Math.abs(jz)<HALF-0.5){
+        pos.setX(q, jx+(hash(q,71)-0.5)*cell*0.64);
+        pos.setZ(q, jz+(hash(q,137)-0.5)*cell*0.64);
+      }
+    }
+  })();
   var tcol=new Float32Array(pos.count*3);
-  var cLow=new THREE.Color(COL.rockLow), cMid=new THREE.Color(COL.rockMid),
-      cHi=new THREE.Color(COL.rockHi), cSnow=new THREE.Color(COL.snow),
-      cTer=new THREE.Color(COL.terrace), cScree=new THREE.Color(COL.scree), tc=new THREE.Color();
+  // Vertex colours are consumed as linear albedo and written back out through the sRGB
+  // encoder, so the palette has to be converted or every hex lands about twice as light.
+  function lin(hex){ return new THREE.Color(hex).convertSRGBToLinear(); }
+  var cLow=lin(COL.rockLow), cMid=lin(COL.rockMid),
+      cHi=lin(COL.rockHi), cSnow=lin(COL.snow),
+      cTer=lin(COL.terrace), cTerLit=lin(COL.terraceLit), cScree=lin(COL.scree),
+      cPine=lin(COL.pine), cBroad=lin(COL.broad),
+      cGravel=lin(0x46433C), tc=new THREE.Color(), tc2=new THREE.Color();
 
   function terrainAt(x,z){
     var ang=Math.atan2(z,x); if(ang<0) ang+=TAU;
@@ -281,6 +364,11 @@
     return { dr: rad-roadRadius(ang), ang:ang };
   }
 
+  // Pass one lays the surface down. Colour needs a real surface normal, so it waits for
+  // computeVertexNormals and runs as a second pass over cached scalars.
+  var vWy=new Float32Array(pos.count), vAd=new Float32Array(pos.count),
+      vTerr=new Float32Array(pos.count), vAdr=new Float32Array(pos.count);
+
   for(i=0;i<pos.count;i++){
     var x=pos.getX(i), z=pos.getZ(i);
     var T=terrainAt(x,z);
@@ -302,54 +390,419 @@
         h=Math.min(h, THREE.MathUtils.lerp(h, roadY-(adr-8)*3.1, fill));
       }
       h=THREE.MathUtils.lerp(h, roadY-0.2, shelf);
+      // The cut and the fill are blasted rock and tipped rubble, not a ruled surface.
+      // Without this the slope beside the camera reads as a smooth ramp instead of a drop.
+      var rough=THREE.MathUtils.smoothstep(adr,9,34)*(1-THREE.MathUtils.smoothstep(adr,52,96));
+      h += (vnoise(x*0.045+91, z*0.045-64)-0.5)*8.5*rough
+         + (vnoise(x*0.021-37, z*0.021+52)-0.5)*7.0*rough;
     }
-    // river bed: flatten a channel at the bottom
-    var chan=1-THREE.MathUtils.smoothstep(T.ad,15,64);
-    h=THREE.MathUtils.lerp(h, T.wy-3.2, chan);
+    // river bed: a flat-bottomed channel with gravel banks feathering up either side
+    var chan=1-THREE.MathUtils.smoothstep(T.ad,30,72);
+    h=THREE.MathUtils.lerp(h, T.wy-5.0, chan);
 
     pos.setY(i,h);
+    vWy[i]=T.wy; vAd[i]=T.ad; vTerr[i]=T.terr; vAdr[i]=adr;
+  }
+  tgeo.computeVertexNormals();
 
-    // colour: rock by altitude, greened terraces, scree on the cut faces, snow up top
-    var alt=THREE.MathUtils.clamp((h-330)/340,0,1);
-    tc.copy(cLow).lerp(cMid, THREE.MathUtils.clamp((h-40)/280,0,1))
-                 .lerp(cHi,  THREE.MathUtils.clamp((h-320)/300,0,1));
-    if(T.terr>0.12) tc.lerp(cTer, T.terr*0.62);
-    if(adr<58 && adr>9) tc.lerp(cScree, (1-adr/58)*0.45);
-    tc.lerp(cSnow, alt*alt*0.9);
+  var nrm=tgeo.attributes.normal;
+  for(i=0;i<pos.count;i++){
+    var x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+    var wy=vWy[i], relH=y-wy, steep=1-nrm.getY(i);
+
+    // two scales of mottling, both kept under the grid's Nyquist so nothing shimmers
+    var mot=fbm(x*0.020,z*0.020), fine=vnoise(x*0.062,z*0.062);
+
+    // bare rock, banded by altitude
+    tc.copy(cLow).lerp(cMid, THREE.MathUtils.clamp((y-40)/280,0,1))
+                 .lerp(cHi,  THREE.MathUtils.clamp((y-320)/300,0,1));
+    tc.lerp(cSnow, Math.pow(THREE.MathUtils.clamp((y-330)/340,0,1),2)*0.08);
+
+    // hillside cover: everything gentle enough to hold soil, thinning out toward the tops
+    var vegSlope=1-THREE.MathUtils.smoothstep(steep,0.46,0.94);
+    var vegAlt=THREE.MathUtils.smoothstep(relH,-2,24)*(1-THREE.MathUtils.smoothstep(relH,560,830));
+    var veg=THREE.MathUtils.clamp(vegSlope*vegAlt*(0.72+mot*0.52),0,1);
+    tc2.copy(cPine).lerp(cBroad, THREE.MathUtils.clamp(1-relH/300,0,1)*0.7);
+    tc.lerp(tc2, veg*0.88);
+
+    // worked ground, cut faces, and the gravel bars the river leaves behind
+    if(vTerr[i]>0.12) tc.lerp(cTerLit, vTerr[i]*0.80);   // worked terraces read greener still
+    if(vAdr[i]<58 && vAdr[i]>9) tc.lerp(cScree, (1-vAdr[i]/58)*0.48);
+    if(vAd[i]<78 && relH<26)
+      tc.lerp(cGravel, (1-THREE.MathUtils.smoothstep(vAd[i],34,78))*(1-THREE.MathUtils.smoothstep(relH,6,26))*0.72);
+
+    // sedimentary banding, then the mottle, so the wall has scale without a texture fetch
+    tc.multiplyScalar((0.95+0.05*Math.sin(y*0.16+fbm(x*0.005,z*0.005)*7)) * (0.86+mot*0.20+fine*0.11));
     tcol[i*3]=tc.r; tcol[i*3+1]=tc.g; tcol[i*3+2]=tc.b;
   }
   tgeo.setAttribute("color", new THREE.BufferAttribute(tcol,3));
-  tgeo.computeVertexNormals();
+  // Ground detail. three.js drives every map on a material from one uv transform, so the
+  // colour and bump tiles share a repeat and differ in what is drawn inside them instead.
+  var groundTex=makeTex(256,"#E2E0D8",{n:90,min:12,max:48,color:"rgba(116,132,96,0.58)"},22);
+  var groundBump=makeTex(256,"#8A8A8A",{n:150,min:4,max:17,color:"rgba(60,60,60,0.42)"},34);
+  groundTex.repeat.set(150,150); groundBump.repeat.set(150,150);
   var terrain=new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({
-    vertexColors:true, flatShading:true, roughness:0.98, metalness:0
+    vertexColors:true, map:groundTex, bumpMap:groundBump, bumpScale:0.28,
+    flatShading:false, roughness:0.95, metalness:0
   }));
-  terrain.receiveShadow=true;
   scene.add(terrain);
 
+  // Bilinear read of the finished surface. Vegetation is placed against this rather than
+  // against terrainAt, so nothing grows in the carriageway that was cut after the fact.
+  var GSTR=SEG+1, GCELL=EXT/SEG;
+  function groundY(x,z){
+    var gx=THREE.MathUtils.clamp((x+HALF)/GCELL,0,SEG-1.001),
+        gz=THREE.MathUtils.clamp((z+HALF)/GCELL,0,SEG-1.001);
+    var ix=Math.floor(gx), iz=Math.floor(gz), fx=gx-ix, fz=gz-iz;
+    var a=pos.getY(iz*GSTR+ix),      b=pos.getY(iz*GSTR+ix+1),
+        c=pos.getY((iz+1)*GSTR+ix),  d=pos.getY((iz+1)*GSTR+ix+1);
+    return (a+(b-a)*fx)+((c+(d-c)*fx)-(a+(b-a)*fx))*fz;
+  }
+  function groundSteep(x,z){
+    var e=GCELL*0.9;
+    var dx=groundY(x+e,z)-groundY(x-e,z), dz=groundY(x,z+e)-groundY(x,z-e);
+    return Math.min(1, Math.hypot(dx,dz)/(2*e));   // 0 flat, ~1 at 45 degrees
+  }
+
   // ---- the river ----
+  // Wave phases are integer multiples of the loop, so the surface closes on itself with
+  // no seam where the circuit meets. Normals come from the same derivatives, not a texture.
+  var riverU={ time:{value:0}, sunDir:{value:SUN_N}, haze:{value:new THREE.Color(COL.haze)} };
   (function(){
-    var M=520, g=new THREE.BufferGeometry();
-    var v=new Float32Array((M+1)*2*3), idx=[];
-    for(i=0;i<=M;i++){
-      var ang=(i%M)/M*TAU, vr=valleyR(ang), wy=riverY(ang);
-      var w=17+Math.sin(ang*7)*5;
-      for(var s=0;s<2;s++){
-        var rr=vr+(s===0?-w:w), o=(i*2+s)*3;
-        v[o]=Math.cos(ang)*rr; v[o+1]=wy-1.2; v[o+2]=Math.sin(ang)*rr;
+    var M=900, CR=14, g=new THREE.BufferGeometry(), vv=[], uv=[], idx=[];
+    for(var q=0;q<=M;q++){
+      var ang=q/M*TAU, vr=valleyR(ang), wy=riverY(ang);
+      var w=RIVER_W+Math.sin(ang*7)*9;
+      for(var e=0;e<=CR;e++){
+        var rr=vr+(e/CR*2-1)*w;
+        vv.push(Math.cos(ang)*rr, wy-0.6, Math.sin(ang)*rr);
+        uv.push(q/M, e/CR);
       }
-      if(i<M) idx.push(i*2,i*2+1,i*2+2, i*2+1,i*2+3,i*2+2);
+      if(q<M) for(var st=0;st<CR;st++){
+        var base=q*(CR+1)+st, nx=base+CR+1;
+        idx.push(base,nx,base+1, base+1,nx,nx+1);   // wound to face up out of the channel
+      }
     }
-    g.setAttribute("position",new THREE.BufferAttribute(v,3));
+    g.setAttribute("position",new THREE.Float32BufferAttribute(vv,3));
+    g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
     g.setIndex(idx); g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({
-      color:COL.water, roughness:0.16, metalness:0.55, flatShading:true
-    })));
+
+    var water=new THREE.ShaderMaterial({ uniforms:riverU, fog:false,
+      vertexShader:[
+        "uniform float time; varying vec2 vUv; varying vec3 vW; varying float vD;",
+        "void main(){",
+        "  vUv=uv; float mid=sin(uv.y*3.14159265);",
+        "  float ph=uv.x*804.2477-time*1.25;",
+        "  vec3 p=position;",
+        "  p.y+=mid*(0.30*sin(ph+uv.y*7.0)+0.14*sin(ph*2.0-uv.y*11.0-time*0.7));",
+        "  vec4 wp=modelMatrix*vec4(p,1.0); vW=wp.xyz;",
+        "  vec4 mv=modelViewMatrix*vec4(p,1.0); vD=-mv.z;",
+        "  gl_Position=projectionMatrix*mv;",
+        "}"
+      ].join("\n"),
+      fragmentShader:[
+        "uniform float time; uniform vec3 sunDir; uniform vec3 haze;",
+        "varying vec2 vUv; varying vec3 vW; varying float vD;",
+        "void main(){",
+        "  float v=vUv.y, mid=sin(v*3.14159265);",
+        "  float ph=vUv.x*804.2477-time*(0.70+mid*0.70);",
+        "  float a=ph+v*7.0, b=ph*2.0-v*11.0-time*0.7, c=ph*5.0+v*31.0;",
+        "  float ang=vUv.x*6.2831853;",
+        "  vec3 tang=vec3(-sin(ang),0.0,cos(ang)), across=vec3(cos(ang),0.0,sin(ang));",
+        "  vec3 n=normalize(vec3(0.0,1.0,0.0)-tang*(cos(a)*0.075+cos(b)*0.060+cos(c)*0.020)-across*cos(b)*0.030);",
+        "  vec3 view=normalize(cameraPosition-vW);",
+        "  float fres=pow(1.0-max(dot(view,n),0.0),4.0);",
+        "  float spec=pow(max(dot(n,normalize(sunDir+view)),0.0),90.0);",
+        "  float bank=pow(abs(v*2.0-1.0),6.0), wave=sin(a)*0.5+sin(b)*0.3+sin(c)*0.12;",
+        "  vec3 col=mix(vec3(0.007,0.020,0.024),vec3(0.026,0.062,0.060),bank*0.7+wave*0.13+0.18);",
+        "  col=mix(col,vec3(0.10,0.15,0.17),fres*0.45);",
+        "  col+=vec3(1.00,0.86,0.62)*spec*0.42;",
+        // standing white water where the channel pinches, plus streaks along the banks
+        "  float rapid=smoothstep(0.62,0.95,sin(vUv.x*119.3805));",
+        "  float streak=pow(max(0.0,sin(c+sin(v*47.0))),9.0);",
+        "  float foam=clamp(streak*(bank*0.34+rapid*mid*0.24),0.0,1.0);",
+        "  col=mix(col,vec3(0.30,0.35,0.34),foam);",
+        "  col=mix(col,haze,smoothstep(300.0,1290.0,vD));",
+        "  gl_FragColor=vec4(col,1.0);",
+        "  #include <tonemapping_fragment>",
+        "  #include <encodings_fragment>",
+        "}"
+      ].join("\n")
+    });
+    var river=new THREE.Mesh(g,water); river.name="Trishuli"; river.frustumCulled=false;
+    scene.add(river);
+
+    // Boulders in and beside the channel: without them the water has no scale.
+    var bg=new THREE.IcosahedronBufferGeometry(1,0);
+    var bm=new THREE.MeshStandardMaterial({color:0x45423A, roughness:0.9, flatShading:true});
+    var boulders=new THREE.InstancedMesh(bg,bm,150), md=new THREE.Object3D();
+    for(var bi=0;bi<150;bi++){
+      var ba=(bi/150)*TAU + hash(bi,11)*0.04;
+      var off=(hash(bi,3)*2-1)*(RIVER_W+18);
+      var br=valleyR(ba)+off;
+      var sc=1.6+hash(bi,7)*3.4;
+      md.position.set(Math.cos(ba)*br, riverY(ba)-1.4+hash(bi,5)*1.6, Math.sin(ba)*br);
+      md.scale.set(sc, sc*0.66, sc*1.35);
+      md.rotation.set(hash(bi,1)*3, ba+hash(bi,9)*2, hash(bi,13)*3);
+      md.updateMatrix(); boulders.setMatrixAt(bi, md.matrix);
+    }
+    boulders.instanceMatrix.needsUpdate=true; scene.add(boulders);
+  })();
+
+  // ============================================================ hillside cover
+  var vegSectors=[];
+  // Everything here is instanced: three draw calls carry the whole forest. Placement is
+  // tested against the finished surface, so nothing grows in the cut or out over the water.
+  (function(){
+    // one small non-indexed merge, so a tree is a single geometry rather than a group
+    function merge(parts){
+      var P=[],Nn=[],C=[];
+      for(var k=0;k<parts.length;k++){
+        var pt=parts[k], g=pt.geo.index?pt.geo.toNonIndexed():pt.geo;
+        var p=g.attributes.position, n=g.attributes.normal, c=lin(pt.color);
+        for(var q=0;q<p.count;q++){
+          P.push(p.getX(q)*(pt.s||1)+(pt.x||0), p.getY(q)*(pt.sy||pt.s||1)+(pt.y||0), p.getZ(q)*(pt.s||1)+(pt.z||0));
+          Nn.push(n.getX(q),n.getY(q),n.getZ(q));
+          C.push(c.r,c.g,c.b);
+        }
+      }
+      var o=new THREE.BufferGeometry();
+      o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));
+      o.setAttribute("normal",new THREE.Float32BufferAttribute(Nn,3));
+      o.setAttribute("color",new THREE.Float32BufferAttribute(C,3));
+      return o;
+    }
+    var BARK=0x2E2721;
+    // chir pine: a bare stem carrying three open whorls, the way it reads on a Nepali ridge
+    var pineGeo=merge([
+      {geo:new THREE.CylinderBufferGeometry(0.22,0.55,7,5,1,true), y:3.5, color:BARK},
+      {geo:new THREE.ConeBufferGeometry(3.6,8,7),  y:8,  color:COL.pine},
+      {geo:new THREE.ConeBufferGeometry(2.7,7,7),  y:12, color:COL.pine},
+      {geo:new THREE.ConeBufferGeometry(1.7,6,7),  y:16, color:COL.pineLit}
+    ]);
+    // broadleaf: sal and oak down where the valley holds soil and water
+    var broadGeo=merge([
+      {geo:new THREE.CylinderBufferGeometry(0.40,0.75,5,5,1,true), y:2.5, color:BARK},
+      {geo:new THREE.IcosahedronBufferGeometry(3.4,0), y:7.0, sy:2.7, color:COL.broad},
+      {geo:new THREE.IcosahedronBufferGeometry(2.3,0), y:9.6, x:1.5, sy:1.9, color:COL.pineLit}
+    ]);
+    // ground cover: two tetrahedra is enough to read as a tuft at this distance
+    var tuftGeo=merge([
+      {geo:new THREE.TetrahedronBufferGeometry(1.05,0), y:0.55, sy:0.75, color:COL.tuft},
+      {geo:new THREE.TetrahedronBufferGeometry(0.75,0), y:0.75, x:0.7, z:0.4, sy:0.6, color:COL.scrub}
+    ]);
+    var shrubGeo=merge([
+      {geo:new THREE.IcosahedronBufferGeometry(1.25,0), y:0.95, sy:0.85, color:COL.scrub},
+      {geo:new THREE.IcosahedronBufferGeometry(0.85,0), y:1.35, x:0.9, z:0.5, sy:0.65, color:COL.broad}
+    ]);
+
+    var seed=20260908>>>0;
+    function rnd(){ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }
+
+    var PINE=6500, BROAD=6500, SHRUB=9000, TUFT=13000;
+    var pineM=[], broadM=[], shrubM=[], tuftM=[];
+    var d=new THREE.Object3D(), tries=0;
+
+    while(tries<620000 && (pineM.length/2<PINE || broadM.length/2<BROAD || shrubM.length/2<SHRUB || tuftM.length/2<TUFT)){
+      tries++;
+      var x=(rnd()*2-1)*HALF*0.97, z=(rnd()*2-1)*HALF*0.97;
+      var rad=Math.hypot(x,z); if(rad<40) continue;
+      var ang=Math.atan2(z,x); if(ang<0) ang+=TAU;
+
+      var ad=Math.abs(rad-valleyR(ang));
+      if(ad<RIVER_W+14) continue;                          // in the water
+      if(Math.abs(rad-roadRadius(ang))<16) continue;       // carriageway, shoulder, and the chase camera's lane
+
+      var y=groundY(x,z), relH=y-riverY(ang);
+      if(relH>640 || relH<-1) continue;
+
+      var steep=groundSteep(x,z);
+      // forest clumps rather than spreading evenly, and thins out toward the tops
+      var dens=fbm(x*0.0042+40, z*0.0042-17);
+      var alt=1-THREE.MathUtils.smoothstep(relH,380,640);
+
+      var rot=rnd()*TAU, tilt=(rnd()*2-1)*0.05;
+      // Hill forest here really does hold 35 to 40 degree ground; thin it out rather than
+      // cutting it off, or the gorge walls come out bare.
+      var hold=1-THREE.MathUtils.smoothstep(steep,0.62,1.05);
+      if(steep<1.02 && rnd()<dens*1.9*alt*hold){
+        var isBroad = relH<140 ? rnd()<0.82 : rnd()<0.44;
+        var arr = isBroad ? broadM : pineM;
+        var cap = isBroad ? BROAD : PINE;
+        if(arr.length/2<cap){
+          var sc=(isBroad?0.70:0.55)+rnd()*(isBroad?0.85:1.25);
+          d.position.set(x,y-0.5,z); d.rotation.set(tilt,rot,tilt*0.6);
+          d.scale.setScalar(sc); d.updateMatrix();
+          arr.push(d.matrix.clone(), 0.72+rnd()*0.5);
+          continue;
+        }
+      }
+      // scrub takes the ground the trees will not: steeper, higher, thinner soil
+      if(steep<1.05 && shrubM.length/2<SHRUB && rnd()<0.30+dens*0.55){
+        var ss=0.7+rnd()*1.5;
+        d.position.set(x,y-0.25,z); d.rotation.set(0,rot,0);
+        d.scale.set(ss,ss*(0.7+rnd()*0.6),ss); d.updateMatrix();
+        shrubM.push(d.matrix.clone(), 0.7+rnd()*0.55);
+        continue;
+      }
+      if(steep<0.95 && tuftM.length/2<TUFT && relH<700){
+        var ts=0.45+rnd()*0.75;
+        d.position.set(x,y-0.15,z); d.rotation.set(0,rot,0);
+        d.scale.set(ts,ts*(0.6+rnd()*0.7),ts); d.updateMatrix();
+        tuftM.push(d.matrix.clone(), 0.72+rnd()*0.6);
+      }
+    }
+
+    // One InstancedMesh per species would submit all 35,000 plants on every frame: this
+    // three.js build culls an InstancedMesh against its *geometry* sphere sitting at the
+    // world origin, which covers none of the instances. Splitting each species by sector
+    // and carrying a real world-space sphere per sector lets the loop cull them properly.
+    var SECT=14;
+    function plant(geo,pairs,name){
+      var n=pairs.length/2;
+      if(!n) return;
+      var mat=new THREE.MeshStandardMaterial({
+        vertexColors:true, flatShading:true, roughness:0.94, metalness:0
+      });
+      var buckets=[], q;
+      for(q=0;q<n;q++){
+        var el=pairs[q*2].elements;
+        var an=Math.atan2(el[14],el[12]); if(an<0) an+=TAU;
+        var bi=Math.min(SECT-1, Math.floor(an/TAU*SECT));
+        (buckets[bi]||(buckets[bi]=[])).push(q);
+      }
+      var col=new THREE.Color();
+      for(var b=0;b<SECT;b++){
+        var idx=buckets[b];
+        if(!idx || !idx.length) continue;
+        var m=new THREE.InstancedMesh(geo,mat,idx.length);
+        var minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,miny=1e9,maxy=-1e9;
+        for(q=0;q<idx.length;q++){
+          var src=pairs[idx[q]*2];
+          m.setMatrixAt(q,src);
+          var t=pairs[idx[q]*2+1];                 // per-plant tone, so the canopy is not flat
+          col.setRGB(t*0.96,t,t*0.88); m.setColorAt(q,col);
+          var e=src.elements;
+          if(e[12]<minx)minx=e[12]; if(e[12]>maxx)maxx=e[12];
+          if(e[13]<miny)miny=e[13]; if(e[13]>maxy)maxy=e[13];
+          if(e[14]<minz)minz=e[14]; if(e[14]>maxz)maxz=e[14];
+        }
+        m.instanceMatrix.needsUpdate=true;
+        if(m.instanceColor) m.instanceColor.needsUpdate=true;
+        m.frustumCulled=false;                     // culled by hand against the sphere below
+        m.name=name+"-"+b; scene.add(m);
+        var c=new THREE.Vector3((minx+maxx)/2,(miny+maxy)/2,(minz+maxz)/2);
+        var rad=Math.hypot(maxx-minx,maxy-miny,maxz-minz)/2 + 45;   // margin: a full-scale pine stands ~34 above its origin
+        vegSectors.push({mesh:m, sphere:new THREE.Sphere(c,rad)});
+      }
+    }
+    plant(pineGeo,pineM,"pine");
+    plant(broadGeo,broadM,"broadleaf");
+    plant(shrubGeo,shrubM,"scrub");
+    plant(tuftGeo,tuftM,"tuft");
+
+    // Loose rock along the cut face, where the camera actually gets close enough to see it.
+    var rg=new THREE.IcosahedronBufferGeometry(1,0);
+    var rm=new THREE.MeshStandardMaterial({color:0x423E37, roughness:0.95, flatShading:true});
+    var rocks=new THREE.InstancedMesh(rg,rm,260), rd2=new THREE.Object3D();
+    for(var q2=0;q2<260;q2++){
+      var si=Math.floor(hash(q2,21)*N), S2=sside[si], P2=sp[si];
+      var lat=(11+hash(q2,5)*26)*(hash(q2,9)<0.72?1:-1);   // mostly on the uphill side
+      var px=P2.x+S2.x*lat, pz=P2.z+S2.z*lat;
+      var sc2=0.5+hash(q2,3)*1.5;
+      rd2.position.set(px, groundY(px,pz)+sc2*0.35, pz);
+      rd2.scale.set(sc2,sc2*0.72,sc2*1.15);
+      rd2.rotation.set(hash(q2,1)*3,hash(q2,7)*6,hash(q2,13)*3);
+      rd2.updateMatrix(); rocks.setMatrixAt(q2,rd2.matrix);
+    }
+    rocks.instanceMatrix.needsUpdate=true;
+    scene.add(rocks);
+  })();
+
+  // ============================================================ mist in the gorge
+  // Two drifting bands well below the carriageway. They read as depth, and they sell the
+  // drop better than any number on a plate: the road is above the weather.
+  var mistLayers=[];
+  (function(){
+    var cv=document.createElement("canvas"); cv.width=512; cv.height=128;
+    var g2=cv.getContext("2d");
+    g2.clearRect(0,0,512,128);
+    for(var b=0;b<110;b++){
+      var bx=Math.random()*512, by=16+Math.random()*96, br=26+Math.random()*74;
+      var grd=g2.createRadialGradient(bx,by,0,bx,by,br);
+      grd.addColorStop(0,"rgba(255,255,255,0.055)");
+      grd.addColorStop(1,"rgba(255,255,255,0)");
+      g2.fillStyle=grd; g2.beginPath(); g2.arc(bx,by,br,0,TAU); g2.fill();
+    }
+    // feather the top and bottom edges so the band has no hard boundary
+    var img=g2.getImageData(0,0,512,128), dd=img.data;
+    for(var yy=0;yy<128;yy++){
+      var fade=Math.sin(yy/127*Math.PI);
+      for(var xx=0;xx<512;xx++) dd[(yy*512+xx)*4+3]*=fade*fade;
+    }
+    g2.putImageData(img,0,0);
+
+    function band(hOff,inW,outW,op,rep,tint){
+      var tex=new THREE.CanvasTexture(cv);
+      tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+      var M=200, g=new THREE.BufferGeometry(), vv=[], uv=[], idx=[];
+      for(var q=0;q<=M;q++){
+        var a2=q/M*TAU, vr=valleyR(a2), wy=riverY(a2);
+        for(var e=0;e<=2;e++){
+          var t2=e/2, rr=vr-inW+(inW+outW)*t2;
+          vv.push(Math.cos(a2)*rr, wy+hOff+Math.sin(a2*3)*9, Math.sin(a2)*rr);
+          uv.push(q/M, t2);
+        }
+        if(q<M) for(var st=0;st<2;st++){
+          var base=q*3+st, nx=base+3;
+          idx.push(base,nx,base+1, base+1,nx,nx+1);
+        }
+      }
+      g.setAttribute("position",new THREE.Float32BufferAttribute(vv,3));
+      g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+      g.setIndex(idx); g.computeVertexNormals();
+      // Optical depth through a thin horizontal slab goes up at grazing angles and down
+      // when you look straight through it. Without that, mist seen from the road above
+      // reads as a solid floor rather than as weather sitting in the gorge.
+      var U={ map:{value:tex}, tint:{value:lin(tint)}, opacity:{value:op},
+              off:{value:Math.random()}, rep:{value:rep},
+              hazeC:{value:lin(COL.haze)}, fNear:{value:520}, fFar:{value:1700} };
+      var m=new THREE.Mesh(g,new THREE.ShaderMaterial({
+        uniforms:U, transparent:true, depthWrite:false, side:THREE.DoubleSide, fog:false,
+        vertexShader:[
+          "varying vec2 vUv; varying vec3 vW; varying float vD;",
+          "void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz;",
+          "  vec4 mv=modelViewMatrix*vec4(position,1.0); vD=-mv.z;",
+          "  gl_Position=projectionMatrix*mv; }"
+        ].join("\n"),
+        fragmentShader:[
+          "uniform sampler2D map; uniform vec3 tint; uniform vec3 hazeC;",
+          "uniform float opacity, off, rep, fNear, fFar;",
+          "varying vec2 vUv; varying vec3 vW; varying float vD;",
+          "void main(){",
+          "  float a=texture2D(map, vec2(vUv.x*rep+off, vUv.y)).a;",
+          "  vec3 V=normalize(cameraPosition-vW);",
+          "  a*=opacity*(0.12+0.88*(1.0-abs(V.y)));",
+          "  a*=1.0-smoothstep(fNear,fFar,vD);",
+          "  if(a<0.004) discard;",
+          "  gl_FragColor=vec4(mix(tint,hazeC,smoothstep(fNear*0.5,fFar,vD)),a);",
+          "  #include <tonemapping_fragment>",
+          "  #include <encodings_fragment>",
+          "}"
+        ].join("\n")
+      }));
+      m.renderOrder=1; m.frustumCulled=false; scene.add(m);
+      mistLayers.push({u:U, sp:0.010+Math.random()*0.008});
+      return m;
+    }
+    band(24,  90, 120, 0.34, 6, 0xA8B7C2);
+    band(66, 130, 165, 0.20, 4, 0x93A5B2);
   })();
 
   // ============================================================ carriageway
   function ribbon(halfW, lift, colorFn, heightFn){
     var g=new THREE.BufferGeometry();
-    var v=new Float32Array((N+1)*2*3), c=new Float32Array((N+1)*2*3), idx=[];
+    var v=new Float32Array((N+1)*2*3), c=new Float32Array((N+1)*2*3), uv=new Float32Array((N+1)*2*2), idx=[];
     for(var i=0;i<=N;i++){
       var q=i%N, P=sp[q], S=sside[q];
       var col = colorFn ? colorFn(q) : null;
@@ -359,21 +812,43 @@
         v[o+1]=P.y+lift+(heightFn?heightFn(q,s):0);
         v[o+2]=P.z+S.z*w;
         if(col){ c[o]=col.r; c[o+1]=col.g; c[o+2]=col.b; }
+        uv[(i*2+s)*2]=i/N; uv[(i*2+s)*2+1]=s;
       }
       if(i<N) idx.push(i*2,i*2+1,i*2+2, i*2+1,i*2+3,i*2+2);
     }
     g.setAttribute("position",new THREE.BufferAttribute(v,3));
+    g.setAttribute("uv",new THREE.BufferAttribute(uv,2));
     if(colorFn) g.setAttribute("color",new THREE.BufferAttribute(c,3));
     g.setIndex(idx); g.computeVertexNormals();
     return g;
   }
 
+  var roadTex=makeTex(256,"#B9B9B9",{n:60,min:10,max:40,color:"rgba(150,150,150,0.5)"},44);
+  roadTex.repeat.set(260,4);
   var asphalt=new THREE.Mesh(ribbon(8.0,0.5,null), new THREE.MeshStandardMaterial({
-    color:COL.road, roughness:0.94, metalness:0
+    color:lin(0x33303C), map:roadTex, bumpMap:roadTex, bumpScale:0.16, roughness:0.93, metalness:0
   }));
-  asphalt.receiveShadow=true; scene.add(asphalt);
+  scene.add(asphalt);
+
+  // grit: gathered at the edges the way it actually collects, thinning toward the crown
+  (function(){
+    var CNT=1600, pg=new THREE.IcosahedronBufferGeometry(1,0);
+    var pm=new THREE.MeshStandardMaterial({color:0x3E3A33, roughness:0.96, flatShading:true});
+    var peb=new THREE.InstancedMesh(pg,pm,CNT), dp=new THREE.Object3D();
+    for(var q=0;q<CNT;q++){
+      var si=Math.floor(hash(q,31)*N), P=sp[si], S=sside[si];
+      var u=hash(q,17)*2-1;
+      var lat=(u<0?-1:1)*Math.pow(Math.abs(u),0.26)*8.5;
+      var sc=0.14+hash(q,7)*0.34;   // grit, not boulders
+      dp.position.set(P.x+S.x*lat, P.y+0.52+sc*0.2, P.z+S.z*lat);
+      dp.scale.set(sc,sc*0.55,sc*1.25);
+      dp.rotation.set(hash(q,3)*3,hash(q,11)*6,hash(q,5)*3);
+      dp.updateMatrix(); peb.setMatrixAt(q,dp.matrix);
+    }
+    peb.instanceMatrix.needsUpdate=true; peb.frustumCulled=false; scene.add(peb);
+  })();
   // worn edge line
-  scene.add(new THREE.Mesh(ribbon(8.6,0.42,null), new THREE.MeshBasicMaterial({color:COL.kerb})));
+  scene.add(new THREE.Mesh(ribbon(8.6,0.42,null), new THREE.MeshBasicMaterial({color:lin(COL.kerb)})));
 
   // ---- guardrail, only where one actually exists ----
   // The flagged hairpins are deliberately left bare: that absence is the recommendation.
@@ -388,20 +863,13 @@
       var P=sp[i], S=sside[i], T=stan[i];
       var px=P.x+S.x*10.4, pz=P.z+S.z*10.4;
       var po=new THREE.Mesh(postG,postMat);
-      po.position.set(px,P.y+1.0,pz); po.castShadow=true; scene.add(po);
+      po.position.set(px,P.y+1.0,pz); scene.add(po);
       var ra=new THREE.Mesh(railG,railMat);
       ra.position.set(px,P.y+2.3,pz);
       ra.rotation.y=Math.atan2(T.x,T.z);
       scene.add(ra);
     }
   })();
-
-  // ---- ground trace: lateral load painted on the alignment ----
-  var traceGeo=ribbon(5.2,0.95,function(q){ return gColor(latg[q]); });
-  var trace=new THREE.Mesh(traceGeo,new THREE.MeshBasicMaterial({
-    vertexColors:true, transparent:true, opacity:0.92, side:THREE.DoubleSide, depthWrite:false
-  }));
-  trace.renderOrder=2; scene.add(trace); traceGeo.setDrawRange(0,0);
 
   var LAT0=27.8412, LON0=84.4187;
 
@@ -452,147 +920,110 @@
   }
 
   // ============================================================ the bus
+  // A Nepali long-route coach: high floor over the axles, a recessed glazing band, roof
+  // rack under load. Every applied part (glass, trim, mullions) is offset clear of the
+  // panel behind it, because coplanar faces are what made the old model shimmer.
   var bus=new THREE.Group();
   // Model is authored nose-toward--Z; this inner group turns it to face the way it drives.
   var busBody=new THREE.Group(); busBody.rotation.y=Math.PI; bus.add(busBody);
-  var wheels=[], brakePanels=[], stripMats=[];
+  var wheels=[], brakePanels=[];
 
-  var matBody   = new THREE.MeshStandardMaterial({color:0xD8CDBA, roughness:0.46, metalness:0.16, flatShading:true});
-  var matBodyLo = new THREE.MeshStandardMaterial({color:0x9A9081, roughness:0.6,  metalness:0.2,  flatShading:true});
-  var matFrame  = new THREE.MeshStandardMaterial({color:0x17161A, roughness:0.95, flatShading:true});
-  var matChrome = new THREE.MeshStandardMaterial({color:0xB6AC98, roughness:0.3,  metalness:0.75, flatShading:true});
-  var matGlass  = new THREE.MeshStandardMaterial({
-    color:0x1A2028, roughness:0.13, metalness:0.62,
-    transparent:true, opacity:0.42, side:THREE.DoubleSide
-  });
-  var matTyre   = new THREE.MeshStandardMaterial({color:0x0E0D10, roughness:1, flatShading:true});
-  var matStrip  = new THREE.MeshBasicMaterial({color:0xE9D9B6});
-  var matLamp   = new THREE.MeshBasicMaterial({color:0xFFEFCF});
-  var matBrake  = new THREE.MeshBasicMaterial({color:COL.hot, transparent:true, opacity:0.22});
+  var matBody  = new THREE.MeshStandardMaterial({color:0xCFC3AC, roughness:0.52, metalness:0.10});
+  var matLower = new THREE.MeshStandardMaterial({color:0x6B6355, roughness:0.74, metalness:0.10});
+  var matRoof  = new THREE.MeshStandardMaterial({color:0xB3A791, roughness:0.66, metalness:0.06});
+  var matFrame = new THREE.MeshStandardMaterial({color:0x1B191D, roughness:0.90});
+  var matChrome= new THREE.MeshStandardMaterial({color:0xA19784, roughness:0.30, metalness:0.80});
+  var matGlass = new THREE.MeshStandardMaterial({color:0x11171D, roughness:0.10, metalness:0.55,
+                                                 transparent:true, opacity:0.62});
+  var matTyre  = new THREE.MeshStandardMaterial({color:0x121114, roughness:1});
+  var matTrim  = new THREE.MeshStandardMaterial({color:0xB2664E, roughness:0.6});
+  var matLamp  = new THREE.MeshBasicMaterial({color:0xFFEFCF});
+  var matBrake = new THREE.MeshBasicMaterial({color:COL.hot, transparent:true, opacity:0.22});
 
-  var BW=4.9, BL=14.2;   // body width, length
+  var BW=4.4, BL=15.0, HW=BW/2;
+  var FLOOR=2.80, SILL=4.30, HEAD=5.62, ROOF=6.06;   // panel breaks up the flank
 
-  // chassis: two frame rails plus cross members, visible under the body
-  [-1.55,1.55].forEach(function(x){
-    var rail=new THREE.Mesh(new THREE.BoxBufferGeometry(0.42,0.7,BL-0.8), matFrame);
-    rail.position.set(x,1.62,0); busBody.add(rail);
-  });
-  for(k=-5;k<=5;k++){
-    var xm=new THREE.Mesh(new THREE.BoxBufferGeometry(3.5,0.34,0.42), matFrame);
-    xm.position.set(0,1.62,k*1.25); busBody.add(xm);
+  function box(w,h,d,m){ return new THREE.Mesh(new THREE.BoxBufferGeometry(w,h,d), m); }
+  function put(mesh,x,y,z){ mesh.position.set(x,y,z); busBody.add(mesh); return mesh; }
+
+  // chassis rails, visible in the gap between skirt and road
+  [-1.35,1.35].forEach(function(x){ put(box(0.34,0.56,BL-1.6,matFrame), x, 2.28, 0); });
+  for(k=-5;k<=5;k++) put(box(2.9,0.26,0.34,matFrame), 0, 2.28, k*1.32);
+
+  // lower panel, glazing band, header, roof: four bands so the flank has a real break
+  put(box(BW,        SILL-FLOOR, BL,      matLower), 0, (FLOOR+SILL)/2, 0);
+  put(box(BW-0.14,   HEAD-SILL,  BL-0.34, matGlass), 0, (SILL+HEAD)/2, 0);
+  put(box(BW,        ROOF-HEAD,  BL,      matBody ), 0, (HEAD+ROOF)/2, 0);
+  var roofCap=put(box(BW-0.26, 0.30, BL-0.46, matRoof), 0, ROOF+0.15, 0);
+
+  // window mullions: proud of the glass, sunk into the header, never flush with either
+  for(k=0;k<7;k++){
+    var mz=-BL/2+2.0+k*1.85;
+    [-1,1].forEach(function(sg){ put(box(0.10,HEAD-SILL,0.16,matBody), sg*(HW+0.02), (SILL+HEAD)/2, mz); });
   }
-  var skirt=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.5,1.05,BL-1.4), matBodyLo);
-  skirt.position.y=2.42; skirt.castShadow=true; busBody.add(skirt);
+  // a single accent line, clear of the panel behind it
+  [-1,1].forEach(function(sg){ put(box(0.07,0.13,BL-1.9,matTrim), sg*(HW+0.05), 4.02, 0); });
 
-  // main shell, split so the roofline can taper
-  var shell=new THREE.Mesh(new THREE.BoxBufferGeometry(BW,2.5,BL), matBody);
-  shell.position.y=4.2; shell.castShadow=true; busBody.add(shell);
-  var upper=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.34,1.15,BL-0.5), matBody);
-  upper.position.y=5.95; upper.castShadow=true; busBody.add(upper);
-  var nose=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.2,2.2,1.1), matBody);
-  nose.position.set(0,4.0,-BL/2-0.35); nose.rotation.x=-0.14; busBody.add(nose);
+  // screens, set forward of the end panels
+  var wsc=put(box(BW-0.55,1.30,0.10,matGlass), 0, 4.92, -BL/2-0.06); wsc.rotation.x=-0.10;
+  put(box(BW-0.80,1.05,0.10,matGlass), 0, 4.96, BL/2+0.06);
 
-  // wheel arches: half tubes cut into the flank
+  // front: destination board, grille, lamps, bumpers
+  put(box(BW-1.10,0.50,0.09,matFrame), 0, 5.82, -BL/2-0.07);
+  for(k=0;k<3;k++) put(box(BW-1.7,0.13,0.10,matChrome), 0, 3.62-k*0.30, -BL/2-0.09);
+  [-1.42,1.42].forEach(function(x){
+    put(new THREE.Mesh(new THREE.SphereBufferGeometry(0.32,12,10), matLamp), x, 3.32, -BL/2-0.20);
+  });
+  put(box(BW+0.16,0.46,0.46,matChrome), 0, 2.74, -BL/2-0.26);
+  put(box(BW+0.16,0.46,0.46,matChrome), 0, 2.74,  BL/2+0.26);
+
+  // wheel arches and running gear: front axle single, rear axle on duals
   function arch(x,z){
-    var g=new THREE.CylinderGeometry(2.05,2.05,0.75,10,1,true,0,Math.PI);
-    var m=new THREE.Mesh(g,matBodyLo);
-    m.rotation.z=Math.PI/2; m.rotation.y=0;
-    m.position.set(x,2.55,z);
-    m.castShadow=true;
-    busBody.add(m);
-    var lip=new THREE.Mesh(new THREE.TorusGeometry(2.05,0.14,5,12,Math.PI), matFrame);
-    lip.position.set(x,2.55,z); lip.rotation.y=Math.PI/2;
-    busBody.add(lip);
+    var g=new THREE.CylinderBufferGeometry(1.78,1.78,1.02,14,1,true,0,Math.PI);
+    var m=new THREE.Mesh(g,matLower); m.rotation.z=Math.PI/2;
+    return put(m,x,1.62,z);
   }
-  [[-BW/2+0.18,-4.5],[BW/2-0.18,-4.5],[-BW/2+0.18,4.7],[BW/2-0.18,4.7]].forEach(function(w){ arch(w[0],w[1]); });
-
-  // wheels with hubs
-  [[-2.05,-4.5],[2.05,-4.5],[-2.05,4.7],[2.05,4.7]].forEach(function(w){
+  function wheel(x,z){
     var grp=new THREE.Group();
-    var ty=new THREE.Mesh(new THREE.CylinderGeometry(1.55,1.55,0.86,14), matTyre);
-    ty.rotation.z=Math.PI/2; ty.castShadow=true; grp.add(ty);
-    var hub=new THREE.Mesh(new THREE.CylinderGeometry(0.72,0.72,0.92,8), matChrome);
+    var ty=new THREE.Mesh(new THREE.CylinderBufferGeometry(1.52,1.52,0.78,18), matTyre);
+    ty.rotation.z=Math.PI/2; grp.add(ty);
+    var hub=new THREE.Mesh(new THREE.CylinderBufferGeometry(0.62,0.62,0.84,12), matChrome);
     hub.rotation.z=Math.PI/2; grp.add(hub);
-    for(var s=0;s<4;s++){                                  // spokes read the rotation
-      var sk=new THREE.Mesh(new THREE.BoxBufferGeometry(0.94,0.16,1.24), matFrame);
-      sk.rotation.x=s*Math.PI/4; grp.add(sk);
+    for(var s=0;s<3;s++){                       // few spokes, enough to read the rotation
+      var sk=box(0.88,0.13,1.04,matFrame); sk.rotation.x=s*Math.PI/3; grp.add(sk);
     }
-    grp.position.set(w[0],1.58,w[1]);
-    busBody.add(grp); wheels.push(grp);
-  });
-
-  // glazing: individual panes with mullions between them
-  for(k=0;k<6;k++){
-    var z0=-BL/2+2.5+k*1.95;
-    [-1,1].forEach(function(sg){
-      var pane=new THREE.Mesh(new THREE.BoxBufferGeometry(0.1,1.72,1.62), matGlass);
-      pane.position.set(sg*(BW/2+0.02), 4.72, z0);
-      busBody.add(pane);
-    });
+    grp.position.set(x,1.62,z); busBody.add(grp); wheels.push(grp); return grp;
   }
-  var wsc=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.5,1.95,0.12), matGlass);
-  wsc.position.set(0,4.75,-BL/2+0.06); wsc.rotation.x=-0.1; busBody.add(wsc);
-  var rear=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.7,1.5,0.12), matGlass);
-  rear.position.set(0,4.8,BL/2-0.06); busBody.add(rear);
+  [-4.85, 4.55].forEach(function(z){ arch(HW-0.30,z); arch(-(HW-0.30),z); });
+  wheel(HW-0.28,-4.85); wheel(-(HW-0.28),-4.85);
+  [4.55].forEach(function(z){
+    wheel(HW-0.22,z); wheel(HW-1.02,z);
+    wheel(-(HW-0.22),z); wheel(-(HW-1.02),z);
+  });
+  [-1,1].forEach(function(sg){ put(box(0.06,0.72,0.90,matFrame), sg*(HW-0.55), 1.30, 6.10); });
 
-  // decorative light strips, the way these buses are actually finished
-  [4.05, 3.05].forEach(function(y){
-    [-1,1].forEach(function(sg){
-      var st=new THREE.Mesh(new THREE.BoxBufferGeometry(0.08,0.12,BL-1.6), matStrip.clone());
-      st.position.set(sg*(BW/2+0.03), y, 0);
-      stripMats.push(st.material); busBody.add(st);
+  // mirrors on forward arms
+  [-1,1].forEach(function(sg){
+    put(box(1.20,0.09,0.09,matFrame), sg*(HW+0.62), 5.30, -BL/2+0.85);
+    put(box(0.11,0.92,0.42,matChrome), sg*(HW+1.20), 5.02, -BL/2+0.85);
+  });
+
+  // roof rack under load, strapped down
+  put(box(BW-0.42,0.12,BL-2.6,matFrame), 0, ROOF+0.36, 0);
+  [[-0.75,-4.0,1.7,0.86,2.3],[0.70,-1.2,1.5,0.74,1.9],[-0.55,1.9,1.9,0.98,2.5],[0.85,4.6,1.2,0.62,1.5]]
+    .forEach(function(L){
+      put(box(L[2],L[3],L[4], new THREE.MeshStandardMaterial({color:0x5F5849, roughness:0.95})),
+          L[0], ROOF+0.42+L[3]/2, L[1]);
     });
-  });
-  var frontStrip=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.6,0.13,0.09), matStrip.clone());
-  frontStrip.position.set(0,3.05,-BL/2-0.2); stripMats.push(frontStrip.material); busBody.add(frontStrip);
+  [-3.2,0.4,3.9].forEach(function(z){ put(box(BW-0.36,0.05,0.10,matFrame), 0, ROOF+1.30, z); });
+  [-1,1].forEach(function(sg){ put(box(0.09,0.40,BL-2.6,matChrome), sg*(HW-0.30), ROOF+0.60, 0); });
 
-  // destination board, grille, bumpers
-  var board=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-1.5,0.62,0.1), matChrome);
-  board.position.set(0,5.85,-BL/2-0.1); busBody.add(board);
-  for(k=0;k<3;k++){
-    var sl=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-1.9,0.16,0.12), matChrome);
-    sl.position.set(0,3.42-k*0.3,-BL/2-0.22); busBody.add(sl);
-  }
-  [[-BL/2-0.3,0],[BL/2+0.3,1]].forEach(function(b){
-    var bm=new THREE.Mesh(new THREE.BoxBufferGeometry(BW+0.2,0.55,0.5), matChrome);
-    bm.position.set(0,2.28,b[0]); busBody.add(bm);
-  });
-
-  // side mirrors on forward arms
-  [-1,1].forEach(function(sg){
-    var arm=new THREE.Mesh(new THREE.BoxBufferGeometry(1.5,0.11,0.11), matFrame);
-    arm.position.set(sg*(BW/2+0.72),5.35,-BL/2+0.75); busBody.add(arm);
-    var mir=new THREE.Mesh(new THREE.BoxBufferGeometry(0.13,1.05,0.5), matChrome);
-    mir.position.set(sg*(BW/2+1.42),5.05,-BL/2+0.75); busBody.add(mir);
-  });
-
-  // roof rack and lashed luggage
-  var rackF=new THREE.Mesh(new THREE.BoxBufferGeometry(BW-0.5,0.16,BL-2.4), matFrame);
-  rackF.position.y=6.6; busBody.add(rackF);
-  [[-1.0,-3.4,1.9,1.0,2.3],[0.9,-0.4,1.6,0.85,2.0],[-0.6,3.0,2.1,1.15,2.6],[1.1,4.9,1.3,0.7,1.5]]
-  .forEach(function(L){
-    var bag=new THREE.Mesh(new THREE.BoxBufferGeometry(L[2],L[3],L[4]),
-      new THREE.MeshStandardMaterial({color:0x6E6659, roughness:0.95, flatShading:true}));
-    bag.position.set(L[0],6.7+L[3]/2,L[1]); bag.castShadow=true; busBody.add(bag);
-  });
-  [-1,1].forEach(function(sg){
-    var rail2=new THREE.Mesh(new THREE.BoxBufferGeometry(0.12,0.5,BL-2.4), matChrome);
-    rail2.position.set(sg*(BW/2-0.35),6.9,0); busBody.add(rail2);
-  });
-
-  // lamps
-  [-1.6,1.6].forEach(function(x){
-    var lp=new THREE.Mesh(new THREE.SphereBufferGeometry(0.4,10,10), matLamp);
-    lp.position.set(x,3.0,-BL/2-0.42); busBody.add(lp);
-  });
-  [-1.6,1.6].forEach(function(x){
-    var bp=new THREE.Mesh(new THREE.BoxBufferGeometry(0.9,0.5,0.12), matBrake.clone());
-    bp.position.set(x,3.3,BL/2+0.4); brakePanels.push(bp.material); busBody.add(bp);
+  // brake lamps
+  [-1.30,1.30].forEach(function(x){
+    var bp=box(0.78,0.42,0.10,matBrake.clone());
+    brakePanels.push(bp.material); put(bp, x, 3.46, BL/2+0.18);
   });
   scene.add(bus);
-
-  var beam=new THREE.SpotLight(0xFFE9C4, 2.5, 240, 0.4, 0.6, 1.5);
-  scene.add(beam); scene.add(beam.target);
 
   // ============================================================ telemetry attached to the bus
   var telem=new THREE.Group(); scene.add(telem);
@@ -666,9 +1097,9 @@
   var evGroup=new THREE.Group(); scene.add(evGroup);
   events.forEach(function(e){
     var P=sp[e.i], S=sside[e.i];
-    var mast=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,30,6),
+    var mast=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,42,6),
       new THREE.MeshBasicMaterial({color:COL.hot, transparent:true, opacity:0}));
-    mast.position.set(P.x-S.x*17, P.y+15, P.z-S.z*17);
+    mast.position.set(P.x-S.x*17, P.y+21, P.z-S.z*17);
     evGroup.add(mast);
     var L=makeLabel(420,150);
     drawLabel(L,[
@@ -677,22 +1108,23 @@
       {t:"R "+Math.round(e.r)+" m  ·  "+Math.round(e.v)+" km/h  ·  no barrier", size:22, color:"#7C7468", lh:30}
     ],{border:"rgba(196,115,90,0.6)"});
     L.sprite.scale.set(42,15,1);
-    L.sprite.position.set(P.x-S.x*17, P.y+34, P.z-S.z*17);
+    L.sprite.position.set(P.x-S.x*17, P.y+58, P.z-S.z*17);
     L.sprite.material.opacity=0;
     evGroup.add(L.sprite);
     e.mast=mast; e.label=L.sprite; e.bw=42; e.bh=15;
   });
 
   // ============================================================ lighting
-  scene.add(new THREE.HemisphereLight(0x50495E, 0x0B0B0C, 0.78));
-  var sun=new THREE.DirectionalLight(0xE8D6B4, 1.15);
-  sun.position.set(-620,760,-420);
-  sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
-  var sc=sun.shadow.camera;
-  sc.left=-900; sc.right=900; sc.top=900; sc.bottom=-900; sc.near=180; sc.far=2200;
+  // Cold skylight in the cut, one warm low sun on the rims. The gorge shadows itself.
+  // Sky fill does most of the work and the ground term bounces green back up, so nothing
+  // crushes to black. The sun is a shaping light now, not the only light.
+  scene.add(new THREE.HemisphereLight(0x9DC2DA, 0x4C5A36, 1.05));
+  var sun=new THREE.DirectionalLight(0xFFE3B8, 1.45);
+  sun.position.copy(SUN);
   scene.add(sun);
-  var rimL=new THREE.DirectionalLight(0xC4735A, 0.34);
-  rimL.position.set(520,190,600); scene.add(rimL);
+  // a cool bounce off the opposite wall, so shadowed rock keeps some shape
+  var rimL=new THREE.DirectionalLight(0x8FBBD8, 0.38);
+  rimL.position.set(560,150,620); scene.add(rimL);
 
   // ============================================================ mode
   var MODE="sah";
@@ -703,7 +1135,6 @@
     var gps=(m==="gps");
     elGps.setAttribute("aria-pressed",String(gps));
     elSah.setAttribute("aria-pressed",String(!gps));
-    trace.visible=!gps;
     evGroup.visible=!gps; aLat.visible=!gps; rollGauge.visible=!gps;
     altLine.visible=!gps; altLabel.sprite.visible=!gps;
     elBlind.classList.toggle("on",gps);
@@ -716,6 +1147,8 @@
   // ============================================================ loop
   var TIME_SCALE=2.2;
   var s=0, bank=0, wheelSpin=0, phones=0, flagCount=0, labelTick=0;
+  var envTime=0, brakeLit=0;
+  var _frustum=new THREE.Frustum(), _projScreen=new THREE.Matrix4();
   var camPos=new THREE.Vector3(0,300,0), camAim=new THREE.Vector3();
   var clock=new THREE.Clock();
   var vTmp=new THREE.Vector3();
@@ -729,6 +1162,21 @@
   function frame(){
     requestAnimationFrame(frame);
     var dt=Math.min(clock.getDelta(),0.05);
+
+    // vegetation sectors: one sphere test each, so most of the forest never reaches the GPU
+    camera.updateMatrixWorld();
+    _projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _frustum.setFromProjectionMatrix(_projScreen);
+    for(k=0;k<vegSectors.length;k++)
+      vegSectors[k].mesh.visible=_frustum.intersectsSphere(vegSectors[k].sphere);
+
+    // environment: water and drifting mist
+    if(!REDUCED){
+      envTime+=dt;
+      riverU.time.value=envTime;
+      for(k=0;k<mistLayers.length;k++) mistLayers[k].u.off.value-=dt*mistLayers[k].sp;
+    }
+
     if(!REDUCED){
       var qi=Math.floor(s)%N;
       var dsStep=Math.max(0.4, sp[qi].distanceTo(sp[(qi+1)%N]));
@@ -760,17 +1208,13 @@
 
     // brake lamps respond to real deceleration
     var braking=THREE.MathUtils.clamp(-al*3.4,0,1);
-    for(k=0;k<brakePanels.length;k++) brakePanels[k].opacity=0.2+braking*0.78;
-
-    // decorative strips flicker faintly, as they do
-    var flick=0.82+Math.sin(clock.elapsedTime*9.3)*0.05+Math.sin(clock.elapsedTime*23.7)*0.03;
-    for(k=0;k<stripMats.length;k++) stripMats[k].color.setRGB(0.91*flick,0.85*flick,0.71*flick);
-
-    beam.position.copy(P).setY(P.y+3.4);
-    beam.target.position.copy(P).addScaledVector(T,110).setY(P.y-4);
+    // Brake lamps follow a damped signal. Raw deceleration off the speed profile jitters
+    // frame to frame, which read as the whole bus flickering.
+    brakeLit += (braking-brakeLit)*(1-Math.exp(-dt*6));
+    for(k=0;k<brakePanels.length;k++) brakePanels[k].opacity=0.18+brakeLit*0.74;
 
     // telemetry vectors from the roof
-    var origin=P.clone().setY(P.y+7.6);
+    var origin=P.clone().setY(P.y+9.6);   // clear of the roof load
     setArrow(aLat, origin, S.clone().multiplyScalar(-sideSign), g*34);
     setArrow(aLon, origin, T.clone().multiplyScalar(al>=0?1:-1), Math.abs(al)*34);
 
@@ -795,9 +1239,6 @@
     camera.position.copy(camPos);
     camAim.lerp(P.clone().addScaledVector(T,52).setY(P.y+6),Math.min(1,dt*2.3));
     camera.lookAt(camAim);
-
-    // reveal the painted trace behind the bus
-    traceGeo.setDrawRange(0,Math.floor(s)*6);
 
     // corner markers
     events.forEach(function(e){
