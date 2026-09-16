@@ -29,11 +29,16 @@ cross the rollover threshold; the same bus at 80 km/h on a straight cannot come 
 UNECE Regulation 111 requires a heavy passenger vehicle not to roll below **0.4 g** of
 lateral acceleration, whatever its size or capacity.
 
-Nepal's draft *Vehicle Technology, Safety and Passenger-Friendly Guideline 2025* mandates
-GPS units with geo-fencing and over-speed warning on long-route buses. A GPS unit reports
-position and speed. It cannot resolve lateral acceleration, so it cannot see the quantity
-that actually rolls a bus. It is also bolted to a vehicle whose owner would rather it did
-not work.
+GPS became mandatory on Nepal's long-distance public buses in January 2026, and the finalised
+guideline on technology-equipped public transport goes considerably further: a Vehicle Location
+Tracking Device accurate to about five metres reporting every second, front and rear dashcams,
+cabin cameras, and an AI driver-monitoring system flagging smoking, phone use and distraction.
+
+All of it looks inward at the cab. None of it produces a ranked list of which corners need a
+barrier. A VLTD can approximate lateral acceleration from Doppler heading rate, but at 1 Hz it
+resolves that a corner happened rather than the transient inside it, it degrades under the sky
+occlusion and multipath of a deep gorge — precisely where the dangerous corners are — and it
+remains one box, bolted to a vehicle whose owner would rather it did not work.
 
 ## The engineering problem
 
@@ -61,6 +66,7 @@ consensus filter switches on the moment a second passenger boards.
 | `sahayatri-instrument.html` | A live 3D corner instrument. Standalone page, open it in a browser. |
 | `deck/build.js` | Generator for the deck, so it stays reproducible. |
 | `deck/media/` | Background art used by the deck. |
+| `QUESTIONS.md` | Sixty-six questions a judge could ask, with honest answers and what the research changed. |
 
 ### The instrument
 
@@ -126,7 +132,9 @@ cd deck && npm install pptxgenjs && node build.js ../Sahayatri_pitch.pptx
 - World Bank, *Delivering Road Safety in Nepal*: 0.3 to 3.0 fatalities per km on assessed sections; USD 879 million additional investment needed to halve the toll
 - iRAP national assessment: 41% of 1,457 km rated 3-star or better for vehicle occupants
 - UNECE Regulation 111, static rollover threshold
-- Draft DoTM *Vehicle Technology, Safety and Passenger-Friendly Guideline 2025*, provisions reported April 2026
+- DoTM guideline on technology-equipped public transport, finalised 2026: VLTD, dashcams, cabin cameras, AI driver monitoring
+- NIA *Motor Insurance Tariff Directive 2073*: Nepali motor premiums are tariff-set, not risk-priced
+- Nepal *Individual Privacy Act 2018 (2075)*: consent, purpose limitation, data minimisation
 
 ## Status
 
